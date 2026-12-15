@@ -51,7 +51,8 @@ namespace dostavka
                         Pause();
                         break;
                     case "6":
-                        Console.WriteLine("Поки не зроблено.");
+                        int recordNumber = ReadInt("Введіть номер замовлення для видалення: ", -1000, 1000);
+                        RemoveAt(orderSums, ref count, recordNumber - 1);
                         Pause();
                         break;
                     case "7":
@@ -261,6 +262,23 @@ namespace dostavka
             {
                 Console.WriteLine($"{i + 1,5}{values[i],25:F2}");
             }
+        }
+
+        static void RemoveAt(double[] values, ref int count, int index)
+        {
+            if (index < 0 || index >= count)
+            {
+                Console.WriteLine("Помилка: неправильний номер запису.");
+                return;
+            }
+
+            for (int i = index; i < count - 1; i++)
+            {
+                values[i] = values[i + 1];
+            }
+
+            count--;
+            Console.WriteLine("Запис успішно видалено.");
         }
 
         static void CalculateStatistics(double[] values, int count, out double sum, out double average)
