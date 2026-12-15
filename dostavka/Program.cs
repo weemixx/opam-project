@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Globalization;
+using System.IO;
 using System.Text;
 
 namespace dostavka
@@ -44,6 +46,11 @@ namespace dostavka
 
             int statusDictCount = 0;
             int nextStatusDictId = 1;
+
+            Console.WriteLine($"Папка файлів даних: {AppContext.BaseDirectory}");
+            Console.WriteLine($"Файл замовлень: {PathTo("records.txt")}");
+            LoadRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+            Console.WriteLine();
 
             int currentUserIndex = -1;
             bool running = true;
@@ -114,7 +121,19 @@ namespace dostavka
                         Pause();
                         break;
                     case "7":
+                        if (EnsureAdminRole(currentRole))
+                        {
+                            SaveRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+                        }
+                        Pause();
+                        break;
                     case "8":
+                        if (EnsureAdminRole(currentRole))
+                        {
+                            LoadRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+                        }
+                        Pause();
+                        break;
                     case "9":
                         if (EnsureAdminRole(currentRole))
                         {
@@ -160,6 +179,216 @@ namespace dostavka
                         Pause();
                         break;
                 }
+            }
+        }
+
+        static string PathTo(string name)
+        {
+            return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        static bool IsValidTimeFormat(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            string[] parts = value.Split(':');
+            if (parts.Length != 2)
+            {
+                return false;
+            }
+
+            if (!int.TryParse(parts[0], out int hours) || !int.TryParse(parts[1], out int minutes))
+            {
+                return false;
+            }
+
+            return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
+        }
+
+        static string RecordToLine(
+            int id,
+            string client,
+            string address,
+            string content,
+            double sum,
+            string courier,
+            string acceptedTime,
+            string deliveryTime,
+            int statusId)
+        {
+            return id + ";"
+                + client + ";"
+                + address + ";"
+                + content + ";"
+                + sum.ToString(CultureInfo.InvariantCulture) + ";"
+                + courier + ";"
+                + acceptedTime + ";"
+                + deliveryTime + ";"
+                + statusId;
+        }
+
+        static bool SaveRecords(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count)
+        {
+            string path = PathTo("records.txt");
+            string[] lines = new string[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                lines[i] = RecordToLine(
+                    ids[i],
+                    clients[i],
+                    addresses[i],
+                    orderContents[i],
+                    sums[i],
+                    couriers[i],
+                    acceptedTimes[i],
+                    deliveryTimes[i],
+                    statusIds[i]);
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено замовлень: {count} ({path}).");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти замовлення: {e.Message}");
+                return false;
+            }
+        }
+
+        static void LoadRecords(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            ref int count,
+            ref int nextId,
+            int capacity)
+        {
+            string path = PathTo("records.txt");
+
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл даних замовлень не знайдено, починаємо з порожнього сховища.");
+                return;
+            }
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл замовлень: {e.Message}");
+                return;
+            }
+
+            count = 0;
+            int maxId = 0;
+            int skipped = 0;
+            bool overflow = false;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                if (count == capacity)
+                {
+                    overflow = true;
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 9)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                bool okId = int.TryParse(parts[0].Trim(), out int id) && id > 0;
+                string client = Normalize(parts[1]);
+                string address = Normalize(parts[2]);
+                string content = Normalize(parts[3]);
+                bool okSum = double.TryParse(parts[4].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double sum) && sum > 0;
+                string courier = Normalize(parts[5]);
+                string acceptedTime = Normalize(parts[6]);
+                string deliveryTime = Normalize(parts[7]);
+                bool okStatusId = int.TryParse(parts[8].Trim(), out int statusId) && statusId > 0;
+
+                if (!okId
+                    || client.Length == 0
+                    || address.Length == 0
+                    || content.Length == 0
+                    || !okSum
+                    || courier.Length == 0
+                    || !IsValidTimeFormat(acceptedTime)
+                    || !IsValidTimeFormat(deliveryTime)
+                    || !okStatusId)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (FindIndexById(ids, count, id) != -1)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                ids[count] = id;
+                clients[count] = client;
+                addresses[count] = address;
+                orderContents[count] = content;
+                sums[count] = sum;
+                couriers[count] = courier;
+                acceptedTimes[count] = acceptedTime;
+                deliveryTimes[count] = deliveryTime;
+                statusIds[count] = statusId;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+
+                count++;
+            }
+
+            nextId = maxId + 1;
+            Console.WriteLine($"Завантажено замовлень: {count}.");
+
+            if (skipped > 0)
+            {
+                Console.WriteLine($"Пропущено пошкоджених рядків у records.txt: {skipped}.");
+            }
+
+            if (overflow)
+            {
+                Console.WriteLine($"Увага: досягнуто максимальної місткості сховища ({capacity}), решту рядків не завантажено.");
             }
         }
 
