@@ -37,7 +37,7 @@ namespace dostavka
             while (running)
             {
                 ShowMenu();
-                string choice = Console.ReadLine();
+                string choice = Normalize(Console.ReadLine());
                 Console.WriteLine();
 
                 switch (choice)
@@ -127,12 +127,120 @@ namespace dostavka
             Console.Clear();
         }
 
+        static string Normalize(string input)
+        {
+            if (input == null)
+            {
+                return "";
+            }
+
+            string result = input.Trim();
+            while (result.Contains("  "))
+            {
+                result = result.Replace("  ", " ");
+            }
+
+            return result;
+        }
+
+        static string Fit(string value, int width)
+        {
+            if (value == null)
+            {
+                value = "";
+            }
+
+            if (width <= 1)
+            {
+                return value.Length > 0 ? "…" : "";
+            }
+
+            if (value.Length <= width)
+            {
+                return value.PadRight(width);
+            }
+
+            return value.Substring(0, width - 1) + "…";
+        }
+
+        static bool LooksLikeName(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            int letterCount = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (char.IsLetter(c))
+                {
+                    letterCount++;
+                }
+                else if (c != ' ' && c != '-' && c != '\'' && c != '’')
+                {
+                    return false;
+                }
+            }
+
+            return letterCount >= 2;
+        }
+
+        static bool LooksLikeAddress(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            int letterCount = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (char.IsLetter(c))
+                {
+                    letterCount++;
+                }
+                else if (!char.IsDigit(c) && c != ' ' && c != '.' && c != ',' && c != '-' && c != '/' && c != '№' && c != '\'' && c != '’')
+                {
+                    return false;
+                }
+            }
+
+            return letterCount >= 2;
+        }
+
+        static bool LooksLikeOrderContent(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            int letterCount = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (char.IsLetter(c))
+                {
+                    letterCount++;
+                }
+                else if (!char.IsDigit(c) && c != ' ' && c != ',' && c != '.' && c != '-' && c != '(' && c != ')' && c != '+' && c != '/' && c != '\'' && c != '’' && c != '%')
+                {
+                    return false;
+                }
+            }
+
+            return letterCount >= 2;
+        }
+
         static int ReadInt(string prompt, int min, int max)
         {
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine();
+                string input = Normalize(Console.ReadLine());
 
                 if (!int.TryParse(input, out int value))
                 {
@@ -155,7 +263,7 @@ namespace dostavka
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine();
+                string input = Normalize(Console.ReadLine());
 
                 if (!double.TryParse(input, out double value))
                 {
@@ -173,27 +281,71 @@ namespace dostavka
             }
         }
 
-        static string ReadText(string prompt, int minLength)
+        static string ReadText(string prompt, int minLength, int maxLength)
         {
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine();
+                string value = Normalize(Console.ReadLine());
 
-                if (string.IsNullOrWhiteSpace(input))
-                {
-                    Console.WriteLine("Помилка: рядок не може бути порожнім.");
-                    continue;
-                }
-
-                string trimmed = input.Trim();
-                if (trimmed.Length < minLength)
+                if (value.Length < minLength)
                 {
                     Console.WriteLine($"Помилка: довжина має бути не менше {minLength} символів.");
                     continue;
                 }
 
-                return trimmed;
+                if (value.Length > maxLength)
+                {
+                    Console.WriteLine($"Помилка: довжина має бути не більше {maxLength} символів.");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
+        static string ReadNameText(string prompt, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                string value = ReadText(prompt, minLength, maxLength);
+                if (!LooksLikeName(value))
+                {
+                    Console.WriteLine("Помилка: дозволені лише літери (щонайменше дві), пробіли, дефіси та апострофи.");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
+        static string ReadAddressText(string prompt, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                string value = ReadText(prompt, minLength, maxLength);
+                if (!LooksLikeAddress(value))
+                {
+                    Console.WriteLine("Помилка: адреса має містити щонайменше дві літери та лише дозволені символи (літери, цифри, пробіл, . , - / № ').");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
+        static string ReadContentText(string prompt, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                string value = ReadText(prompt, minLength, maxLength);
+                if (!LooksLikeOrderContent(value))
+                {
+                    Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без службових символів.");
+                    continue;
+                }
+
+                return value;
             }
         }
 
@@ -202,15 +354,15 @@ namespace dostavka
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine();
+                string input = Normalize(Console.ReadLine());
 
-                if (string.IsNullOrWhiteSpace(input))
+                if (input.Length == 0)
                 {
                     Console.WriteLine("Помилка: введіть час у форматі ГГ:ХХ.");
                     continue;
                 }
 
-                string[] parts = input.Trim().Split(':');
+                string[] parts = input.Split(':');
                 if (parts.Length != 2)
                 {
                     Console.WriteLine("Помилка: використовуйте двокрапку, наприклад 14:30.");
@@ -233,22 +385,83 @@ namespace dostavka
             }
         }
 
-        static string ReadOptionalText(string prompt, string currentValue, int minLength)
+        static string ReadOptionalNameText(string prompt, string currentValue, int minLength, int maxLength)
         {
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine() ?? "";
-                string trimmed = input.Trim();
+                string trimmed = Normalize(Console.ReadLine());
 
                 if (trimmed.Length == 0)
                 {
                     return currentValue;
                 }
 
-                if (trimmed.Length < minLength)
+                if (trimmed.Length < minLength || trimmed.Length > maxLength)
                 {
-                    Console.WriteLine($"Помилка: довжина має бути не менше {minLength} символів.");
+                    Console.WriteLine($"Помилка: довжина має бути від {minLength} до {maxLength} символів.");
+                    continue;
+                }
+
+                if (!LooksLikeName(trimmed))
+                {
+                    Console.WriteLine("Помилка: дозволені лише літери (щонайменше дві), пробіли, дефіси та апострофи.");
+                    continue;
+                }
+
+                return trimmed;
+            }
+        }
+
+        static string ReadOptionalAddressText(string prompt, string currentValue, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string trimmed = Normalize(Console.ReadLine());
+
+                if (trimmed.Length == 0)
+                {
+                    return currentValue;
+                }
+
+                if (trimmed.Length < minLength || trimmed.Length > maxLength)
+                {
+                    Console.WriteLine($"Помилка: довжина має бути від {minLength} до {maxLength} символів.");
+                    continue;
+                }
+
+                if (!LooksLikeAddress(trimmed))
+                {
+                    Console.WriteLine("Помилка: адреса має містити щонайменше дві літери та лише дозволені символи.");
+                    continue;
+                }
+
+                return trimmed;
+            }
+        }
+
+        static string ReadOptionalContentText(string prompt, string currentValue, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string trimmed = Normalize(Console.ReadLine());
+
+                if (trimmed.Length == 0)
+                {
+                    return currentValue;
+                }
+
+                if (trimmed.Length < minLength || trimmed.Length > maxLength)
+                {
+                    Console.WriteLine($"Помилка: довжина має бути від {minLength} до {maxLength} символів.");
+                    continue;
+                }
+
+                if (!LooksLikeOrderContent(trimmed))
+                {
+                    Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без службових символів.");
                     continue;
                 }
 
@@ -261,8 +474,7 @@ namespace dostavka
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine() ?? "";
-                string trimmed = input.Trim();
+                string trimmed = Normalize(Console.ReadLine());
 
                 if (trimmed.Length == 0)
                 {
@@ -290,8 +502,7 @@ namespace dostavka
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine() ?? "";
-                string trimmed = input.Trim();
+                string trimmed = Normalize(Console.ReadLine());
 
                 if (trimmed.Length == 0)
                 {
@@ -408,8 +619,7 @@ namespace dostavka
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine() ?? "";
-                string trimmed = input.Trim();
+                string trimmed = Normalize(Console.ReadLine());
 
                 if (trimmed.Length == 0)
                 {
@@ -481,13 +691,13 @@ namespace dostavka
                 return;
             }
 
-            Console.WriteLine($"{"Код",4} {"Назва статусу",-22} {"Стан",-12}");
+            Console.WriteLine($"{"Код",4} {Fit("Назва статусу", 22)} {"Стан",-12}");
             Console.WriteLine(new string('-', 40));
 
             for (int i = 0; i < statusDictCount; i++)
             {
                 string state = statusDictActive[i] ? "активний" : "вимкнений";
-                Console.WriteLine($"{statusDictIds[i],4} {statusDictNames[i],-22} {state,-12}");
+                Console.WriteLine($"{statusDictIds[i],4} {Fit(statusDictNames[i], 22)} {state,-12}");
             }
 
             Console.WriteLine(new string('-', 40));
@@ -508,11 +718,11 @@ namespace dostavka
                 return;
             }
 
-            string name = ReadText("Назва статусу: ", 2);
+            string name = ReadNameText("Назва статусу: ", 2, 30);
 
             for (int i = 0; i < statusDictCount; i++)
             {
-                if (statusDictNames[i].Trim().ToLower() == name.Trim().ToLower())
+                if (statusDictNames[i].ToLower() == name.ToLower())
                 {
                     Console.WriteLine("Помилка: такий статус уже є в довіднику.");
                     return;
@@ -679,10 +889,10 @@ namespace dostavka
             Console.WriteLine(title);
 
             int totalWidth = 18 + cols * 16 + 14;
-            Console.Write($"{"Статус",-18}");
+            Console.Write(Fit("Статус", 18));
             for (int j = 0; j < cols; j++)
             {
-                Console.Write($"{uniqueCouriers[j],16}");
+                Console.Write($"{Fit(uniqueCouriers[j], 15),16}");
             }
             Console.WriteLine($"{"Разом",14}");
             Console.WriteLine(new string('-', totalWidth));
@@ -693,7 +903,7 @@ namespace dostavka
             for (int i = 0; i < rows; i++)
             {
                 double rowTotal = 0;
-                Console.Write($"{statusDictNames[i],-18}");
+                Console.Write(Fit(statusDictNames[i], 18));
 
                 for (int j = 0; j < cols; j++)
                 {
@@ -723,7 +933,7 @@ namespace dostavka
             }
 
             Console.WriteLine(new string('-', totalWidth));
-            Console.Write($"{"Разом",-18}");
+            Console.Write(Fit("Разом", 18));
 
             double sumOfColTotals = 0;
             for (int j = 0; j < cols; j++)
@@ -801,11 +1011,11 @@ namespace dostavka
                 return;
             }
 
-            string client = ReadText("Клієнт: ", 2);
-            string address = ReadText("Адреса доставки: ", 2);
-            string content = ReadText("Склад замовлення: ", 2);
+            string client = ReadNameText("Клієнт: ", 2, 40);
+            string address = ReadAddressText("Адреса доставки: ", 4, 60);
+            string content = ReadContentText("Склад замовлення: ", 3, 80);
             double sum = ReadDouble("Сума замовлення (грн): ", 0.01, 100000.0);
-            string courier = ReadText("Кур'єр: ", 2);
+            string courier = ReadNameText("Кур'єр: ", 2, 40);
             string acceptedTime = ReadTime("Час прийняття (ГГ:ХХ): ");
             string deliveryTime = ReadTime("Час доставки (ГГ:ХХ): ");
             int statusId = ReadActiveStatusId(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
@@ -840,7 +1050,7 @@ namespace dostavka
 
         static void PrintTableHeader()
         {
-            Console.WriteLine($"{"№",3} {"Клієнт",-16} {"Адреса",-18} {"Склад замовлення",-22} {"Сума",9} {"Кур'єр",-15} {"Прийнято",9} {"Доставл.",9} {"Статус",-14}");
+            Console.WriteLine($"{"№",3} {Fit("Клієнт", 16)} {Fit("Адреса", 18)} {Fit("Склад замовлення", 22)} {"Сума",9} {Fit("Кур'єр", 15)} {"Прийнято",9} {"Доставл.",9} {Fit("Статус", 14)}");
             Console.WriteLine(new string('-', 123));
         }
 
@@ -855,7 +1065,7 @@ namespace dostavka
             string deliveryTime,
             string statusName)
         {
-            Console.WriteLine($"{id,3} {client,-16} {address,-18} {content,-22} {sum,9:F2} {courier,-15} {acceptedTime,9} {deliveryTime,9} {statusName,-14}");
+            Console.WriteLine($"{id,3} {Fit(client, 16)} {Fit(address, 18)} {Fit(content, 22)} {sum,9:F2} {Fit(courier, 15)} {acceptedTime,9} {deliveryTime,9} {Fit(statusName, 14)}");
         }
 
         static void SearchOrders(
@@ -888,12 +1098,22 @@ namespace dostavka
 
             if (mode == 1)
             {
-                string query = ReadText("Введіть частину імені клієнта: ", 1);
+                string query = Normalize(ReadLineSafe("Введіть частину імені клієнта: "));
+                if (query.Length == 0)
+                {
+                    Console.WriteLine("Нічого шукати.");
+                    return;
+                }
                 SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, clients, query, statusDictIds, statusDictNames, statusDictCount);
             }
             else if (mode == 2)
             {
-                string query = ReadText("Введіть частину імені кур'єра: ", 1);
+                string query = Normalize(ReadLineSafe("Введіть частину імені кур'єра: "));
+                if (query.Length == 0)
+                {
+                    Console.WriteLine("Нічого шукати.");
+                    return;
+                }
                 SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, couriers, query, statusDictIds, statusDictNames, statusDictCount);
             }
             else
@@ -902,6 +1122,12 @@ namespace dostavka
                 double to = ReadDouble("Максимальна сума замовлення (грн): ", 0.0, 100000.0);
                 SearchBySumRange(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, from, to, statusDictIds, statusDictNames, statusDictCount);
             }
+        }
+
+        static string ReadLineSafe(string prompt)
+        {
+            Console.Write(prompt);
+            return Console.ReadLine() ?? "";
         }
 
         static void SearchByTextField(
@@ -1031,11 +1257,11 @@ namespace dostavka
 
             Console.WriteLine($"\nРедагування замовлення №{ids[index]} (порожній Enter залишає поточне значення):");
 
-            string newClient = ReadOptionalText($"Клієнт [{clients[index]}]: ", clients[index], 2);
-            string newAddress = ReadOptionalText($"Адреса доставки [{addresses[index]}]: ", addresses[index], 2);
-            string newContent = ReadOptionalText($"Склад замовлення [{orderContents[index]}]: ", orderContents[index], 2);
+            string newClient = ReadOptionalNameText($"Клієнт [{clients[index]}]: ", clients[index], 2, 40);
+            string newAddress = ReadOptionalAddressText($"Адреса доставки [{addresses[index]}]: ", addresses[index], 4, 60);
+            string newContent = ReadOptionalContentText($"Склад замовлення [{orderContents[index]}]: ", orderContents[index], 3, 80);
             double newSum = ReadOptionalDouble($"Сума замовлення [{sums[index]:F2}]: ", sums[index], 0.01, 100000.0);
-            string newCourier = ReadOptionalText($"Кур'єр [{couriers[index]}]: ", couriers[index], 2);
+            string newCourier = ReadOptionalNameText($"Кур'єр [{couriers[index]}]: ", couriers[index], 2, 40);
             string newAccepted = ReadOptionalTime($"Час прийняття [{acceptedTimes[index]}]: ", acceptedTimes[index]);
             string newDelivered = ReadOptionalTime($"Час доставки [{deliveryTimes[index]}]: ", deliveryTimes[index]);
 
@@ -1088,7 +1314,7 @@ namespace dostavka
             }
 
             Console.Write($"Справді видалити замовлення №{id} ({clients[index]})? (так/ні): ");
-            string confirm = (Console.ReadLine() ?? "").Trim().ToLower();
+            string confirm = Normalize(Console.ReadLine()).ToLower();
 
             if (confirm != "так")
             {
@@ -1407,9 +1633,9 @@ namespace dostavka
                 }
             }
 
-            string[] sampleClients = { "Ковальчук О.І.", "Мельник Т.В.", "Бондаренко С.М.", "Ткаченко І.П.", "Шевченко М.О.", "Кравчук А.С." };
+            string[] sampleClients = { "Ковальчук Олена", "Мельник Тарас", "Бондаренко Сергій", "Ткаченко Ірина", "Шевченко Микола", "Кравчук Андрій" };
             string[] sampleAddresses = { "вул. Корзо, 12", "пл. Петефі, 24", "вул. Минайська, 8", "вул. Митна, 19", "пр. Свободи, 31", "вул. Довженка, 11" };
-            string[] sampleContents = { "Піца Маргарита, кола", "Бургер меню, картопля", "Суші сет Філадельфія", "Борщ, вареники, узвар", "Паста Карбонара, сік", "Шаурма фірмова, айран" };
+            string[] sampleContents = { "Піца Маргарита, кола", "Бургер меню, картопля", "Суші сет Філадельфія великий з соусом та імбирем", "Борщ, вареники, узвар", "Паста Карбонара, сік", "Шаурма фірмова, айран" };
             double[] sampleSums = { 340.00, 285.50, 620.00, 245.00, 310.00, 195.00 };
             string[] sampleCouriers = { "Петренко Іван", "Сидоренко Олег", "Петренко Іван", "Гнатюк Максим", "Сидоренко Олег", "Гнатюк Максим" };
             string[] sampleAccepted = { "12:10", "12:25", "13:00", "13:15", "14:05", "14:40" };
@@ -1425,11 +1651,11 @@ namespace dostavka
                 }
 
                 ids[count] = nextId;
-                clients[count] = sampleClients[i];
-                addresses[count] = sampleAddresses[i];
-                orderContents[count] = sampleContents[i];
+                clients[count] = Normalize(sampleClients[i]);
+                addresses[count] = Normalize(sampleAddresses[i]);
+                orderContents[count] = Normalize(sampleContents[i]);
                 sums[count] = sampleSums[i];
-                couriers[count] = sampleCouriers[i];
+                couriers[count] = Normalize(sampleCouriers[i]);
                 acceptedTimes[count] = sampleAccepted[i];
                 deliveryTimes[count] = sampleDelivered[i];
                 statusIds[count] = sampleStatuses[i];
