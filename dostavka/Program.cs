@@ -31,7 +31,7 @@ namespace dostavka
                         Pause();
                         break;
                     case "2":
-                        Console.WriteLine("Поки не зроблено.");
+                        ShowDeliveryCostTable();
                         Pause();
                         break;
                     case "3":
@@ -75,6 +75,23 @@ namespace dostavka
             Console.WriteLine("9. код статус (int, з довідника)");
 
             Console.WriteLine("\nПідсумкова величина: середній час доставки по кожному кур'єру.");
+        }
+
+        static void ShowDeliveryCostTable()
+        {
+            double from = 1.0;
+            double to = 5.0;
+            double step = 0.5;
+
+            Console.WriteLine("Таблиця вартості доставки залежно від відстані:\n");
+            Console.WriteLine($"{"Відстань (км)",15}{"Вартість (грн)",18}");
+            Console.WriteLine(new string('-', 33));
+
+            for (double distance = from; distance <= to + 1e-9; distance += step)
+            {
+                double price = 50.0 + distance * 14.5;
+                Console.WriteLine($"{distance,15:F2}{price,18:F2}");
+            }
         }
     }
 }
