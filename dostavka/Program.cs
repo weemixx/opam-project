@@ -357,7 +357,7 @@ namespace dostavka
         static string ReadCsvPath(string prompt, string defaultFileName)
         {
             Console.Write(prompt);
-            string fileName = Normalize(Console.ReadLine());
+            string fileName = Normalize(Console.ReadLine()).Trim('"');
             if (fileName.Length == 0) fileName = defaultFileName;
             return PathTo(fileName);
         }
@@ -429,6 +429,14 @@ namespace dostavka
             {
                 Console.WriteLine($"Немає прав доступу для запису у файл: {path}");
             }
+            catch (ArgumentException)
+            {
+                Console.WriteLine($"Некоректне ім'я або шлях файлу: {path}");
+            }
+            catch (NotSupportedException)
+            {
+                Console.WriteLine($"Непідтримуваний формат шляху файлу: {path}");
+            }
             catch (IOException e)
             {
                 Console.WriteLine($"Не вдалося записати: {e.Message}");
@@ -477,6 +485,16 @@ namespace dostavka
             catch (UnauthorizedAccessException)
             {
                 Console.WriteLine($"Немає прав доступу до файлу: {path}");
+                return;
+            }
+            catch (ArgumentException)
+            {
+                Console.WriteLine($"Некоректне ім'я або шлях файлу: {path}");
+                return;
+            }
+            catch (NotSupportedException)
+            {
+                Console.WriteLine($"Непідтримуваний формат шляху файлу: {path}");
                 return;
             }
             catch (IOException e)
@@ -710,6 +728,11 @@ namespace dostavka
                 Console.WriteLine($"Збережено користувачів: {userCount} ({path}).");
                 return true;
             }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Немає прав доступу для збереження користувачів: {path}");
+                return false;
+            }
             catch (IOException e)
             {
                 Console.WriteLine($"Не вдалося зберегти користувачів: {e.Message}");
@@ -722,6 +745,8 @@ namespace dostavka
             string path = PathTo("users.txt");
             if (!File.Exists(path))
             {
+                userCount = 0;
+                nextUserId = 1;
                 Console.WriteLine("Файл користувачів не знайдено, починаємо з початкового списку користувачів.");
                 return;
             }
@@ -730,6 +755,11 @@ namespace dostavka
             try
             {
                 lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Немає прав доступу для читання файлу користувачів: {path}");
+                return;
             }
             catch (IOException e)
             {
@@ -801,6 +831,11 @@ namespace dostavka
                 Console.WriteLine($"Збережено статусів довідника: {statusDictCount} ({path}).");
                 return true;
             }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Немає прав доступу для збереження довідника статусів: {path}");
+                return false;
+            }
             catch (IOException e)
             {
                 Console.WriteLine($"Не вдалося зберегти довідник статусів: {e.Message}");
@@ -813,6 +848,8 @@ namespace dostavka
             string path = PathTo("categories.txt");
             if (!File.Exists(path))
             {
+                statusDictCount = 0;
+                nextStatusDictId = 1;
                 Console.WriteLine("Файл довідника статусів не знайдено, починаємо з порожнього довідника.");
                 return;
             }
@@ -821,6 +858,11 @@ namespace dostavka
             try
             {
                 lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Немає прав доступу для читання довідника статусів: {path}");
+                return;
             }
             catch (IOException e)
             {
@@ -880,6 +922,11 @@ namespace dostavka
                 Console.WriteLine($"Збережено замовлень: {count} ({path}).");
                 return true;
             }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Немає прав доступу для збереження замовлень: {path}");
+                return false;
+            }
             catch (IOException e)
             {
                 Console.WriteLine($"Не вдалося зберегти замовлення: {e.Message}");
@@ -895,6 +942,8 @@ namespace dostavka
             string path = PathTo("records.txt");
             if (!File.Exists(path))
             {
+                count = 0;
+                nextId = 1;
                 Console.WriteLine("Файл даних замовлень не знайдено, починаємо з порожнього сховища.");
                 return;
             }
@@ -903,6 +952,11 @@ namespace dostavka
             try
             {
                 lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Немає прав доступу для читання файлу замовлень: {path}");
+                return;
             }
             catch (IOException e)
             {
@@ -1042,6 +1096,7 @@ namespace dostavka
         {
             Console.WriteLine("\nНатисніть будь-яку клавішу...");
             Console.ReadKey(true);
+            Console.Write("\x1b[3J");
             Console.Clear();
         }
 
@@ -1403,6 +1458,16 @@ namespace dostavka
                 if (statusDictActive[i]) return true;
             }
             return false;
+        }
+
+        static int GetFallbackStatusId(int[] statusDictIds, bool[] statusDictActive, int statusDictCount)
+        {
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                if (statusDictActive[i]) return statusDictIds[i];
+            }
+            if (statusDictCount > 0) return statusDictIds[0];
+            return -1;
         }
 
         static void PrintActiveStatuses(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount)
@@ -2105,6 +2170,13 @@ namespace dostavka
                 }
             }
 
+            int fallbackStatusId = GetFallbackStatusId(statusDictIds, statusDictActive, statusDictCount);
+            if (fallbackStatusId == -1)
+            {
+                Console.WriteLine("Не вдалося додати тестові записи: довідник статусів порожній.");
+                return;
+            }
+
             string[] sampleClients = { "Ковальчук Олена", "Мельник Тарас", "Бондаренко Сергій", "Ткаченко Ірина", "Шевченко Микола", "Кравчук Андрій" };
             string[] sampleAddresses = { "вул. Корзо, 12", "пл. Петефі, 24", "вул. Минайська, 8", "вул. Митна, 19", "пр. Свободи, 31", "вул. Довженка, 11" };
             string[] sampleContents = { "Піца Маргарита, кола", "Бургер меню, картопля", "Суші сет Філадельфія великий з соусом та імбирем", "Борщ, вареники, узвар", "Паста Карбонара, сік", "Шаурма фірмова, айран" };
@@ -2119,6 +2191,12 @@ namespace dostavka
             {
                 if (count == capacity) break;
 
+                int chosenStatusId = sampleStatuses[i];
+                if (FindIntIndex(statusDictIds, statusDictCount, chosenStatusId) == -1)
+                {
+                    chosenStatusId = fallbackStatusId;
+                }
+
                 ids[count] = nextId;
                 clients[count] = Normalize(sampleClients[i]);
                 addresses[count] = Normalize(sampleAddresses[i]);
@@ -2127,7 +2205,7 @@ namespace dostavka
                 couriers[count] = Normalize(sampleCouriers[i]);
                 acceptedTimes[count] = sampleAccepted[i];
                 deliveryTimes[count] = sampleDelivered[i];
-                statusIds[count] = sampleStatuses[i];
+                statusIds[count] = chosenStatusId;
                 count++;
                 nextId++;
                 added++;
