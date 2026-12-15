@@ -46,7 +46,13 @@ namespace dostavka
                         Pause();
                         break;
                     case "4":
+                        EditOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+                        Pause();
+                        break;
                     case "5":
+                        DeleteOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count);
+                        Pause();
+                        break;
                     case "6":
                     case "7":
                     case "8":
@@ -204,6 +210,123 @@ namespace dostavka
                 }
 
                 return $"{hours:D2}:{minutes:D2}";
+            }
+        }
+
+        static string ReadOptionalText(string prompt, string currentValue, int minLength)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = Console.ReadLine() ?? "";
+                string trimmed = input.Trim();
+
+                if (trimmed.Length == 0)
+                {
+                    return currentValue;
+                }
+
+                if (trimmed.Length < minLength)
+                {
+                    Console.WriteLine($"Помилка: довжина має бути не менше {minLength} символів.");
+                    continue;
+                }
+
+                return trimmed;
+            }
+        }
+
+        static double ReadOptionalDouble(string prompt, double currentValue, double min, double max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = Console.ReadLine() ?? "";
+                string trimmed = input.Trim();
+
+                if (trimmed.Length == 0)
+                {
+                    return currentValue;
+                }
+
+                if (!double.TryParse(trimmed, out double value))
+                {
+                    Console.WriteLine("Помилка: введіть дробове або ціле число.");
+                    continue;
+                }
+
+                if (value < min || value > max)
+                {
+                    Console.WriteLine($"Помилка: значення має бути в межах від {min:F2} до {max:F2}.");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
+        static string ReadOptionalTime(string prompt, string currentValue)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = Console.ReadLine() ?? "";
+                string trimmed = input.Trim();
+
+                if (trimmed.Length == 0)
+                {
+                    return currentValue;
+                }
+
+                string[] parts = trimmed.Split(':');
+                if (parts.Length != 2)
+                {
+                    Console.WriteLine("Помилка: використовуйте двокрапку, наприклад 14:30.");
+                    continue;
+                }
+
+                if (!int.TryParse(parts[0], out int hours) || !int.TryParse(parts[1], out int minutes))
+                {
+                    Console.WriteLine("Помилка: години та хвилини мають бути цілими числами.");
+                    continue;
+                }
+
+                if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
+                {
+                    Console.WriteLine("Помилка: години мають бути від 0 до 23, хвилини — від 0 до 59.");
+                    continue;
+                }
+
+                return $"{hours:D2}:{minutes:D2}";
+            }
+        }
+
+        static int ReadOptionalInt(string prompt, int currentValue, int min, int max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = Console.ReadLine() ?? "";
+                string trimmed = input.Trim();
+
+                if (trimmed.Length == 0)
+                {
+                    return currentValue;
+                }
+
+                if (!int.TryParse(trimmed, out int value))
+                {
+                    Console.WriteLine("Помилка: введіть ціле число.");
+                    continue;
+                }
+
+                if (value < min || value > max)
+                {
+                    Console.WriteLine($"Помилка: значення має бути в межах від {min} до {max}.");
+                    continue;
+                }
+
+                return value;
             }
         }
 
@@ -431,6 +554,109 @@ namespace dostavka
                 Console.WriteLine(new string('-', 115));
                 Console.WriteLine($"Знайдено записів: {found}.");
             }
+        }
+
+        static void EditOrder(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє.");
+                return;
+            }
+
+            int id = ReadInt("Введіть номер замовлення для зміни: ", 1, int.MaxValue);
+            int index = FindIndexById(ids, count, id);
+
+            if (index == -1)
+            {
+                Console.WriteLine($"Замовлення №{id} не знайдено.");
+                return;
+            }
+
+            Console.WriteLine($"\nРедагування замовлення №{ids[index]} (порожній Enter залишає поточне значення):");
+
+            string newClient = ReadOptionalText($"Клієнт [{clients[index]}]: ", clients[index], 2);
+            string newAddress = ReadOptionalText($"Адреса доставки [{addresses[index]}]: ", addresses[index], 2);
+            string newContent = ReadOptionalText($"Склад замовлення [{orderContents[index]}]: ", orderContents[index], 2);
+            double newSum = ReadOptionalDouble($"Сума замовлення [{sums[index]:F2}]: ", sums[index], 0.01, 100000.0);
+            string newCourier = ReadOptionalText($"Кур'єр [{couriers[index]}]: ", couriers[index], 2);
+            string newAccepted = ReadOptionalTime($"Час прийняття [{acceptedTimes[index]}]: ", acceptedTimes[index]);
+            string newDelivered = ReadOptionalTime($"Час доставки [{deliveryTimes[index]}]: ", deliveryTimes[index]);
+            int newStatus = ReadOptionalInt($"Код статусу [{statusIds[index]}]: ", statusIds[index], 1, 5);
+
+            clients[index] = newClient;
+            addresses[index] = newAddress;
+            orderContents[index] = newContent;
+            sums[index] = newSum;
+            couriers[index] = newCourier;
+            acceptedTimes[index] = newAccepted;
+            deliveryTimes[index] = newDelivered;
+            statusIds[index] = newStatus;
+
+            Console.WriteLine($"\nЗамовлення №{ids[index]} успішно оновлено.");
+        }
+
+        static void DeleteOrder(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            ref int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє.");
+                return;
+            }
+
+            int id = ReadInt("Введіть номер замовлення для видалення: ", 1, int.MaxValue);
+            int index = FindIndexById(ids, count, id);
+
+            if (index == -1)
+            {
+                Console.WriteLine($"Замовлення №{id} не знайдено.");
+                return;
+            }
+
+            Console.Write($"Справді видалити замовлення №{id} ({clients[index]})? (так/ні): ");
+            string confirm = (Console.ReadLine() ?? "").Trim().ToLower();
+
+            if (confirm != "так")
+            {
+                Console.WriteLine("Видалення скасовано.");
+                return;
+            }
+
+            for (int i = index; i < count - 1; i++)
+            {
+                ids[i] = ids[i + 1];
+                clients[i] = clients[i + 1];
+                addresses[i] = addresses[i + 1];
+                orderContents[i] = orderContents[i + 1];
+                sums[i] = sums[i + 1];
+                couriers[i] = couriers[i + 1];
+                acceptedTimes[i] = acceptedTimes[i + 1];
+                deliveryTimes[i] = deliveryTimes[i + 1];
+                statusIds[i] = statusIds[i + 1];
+            }
+
+            count--;
+            Console.WriteLine($"Замовлення №{id} видалено. Лишилося записів: {count}.");
         }
 
         static int ParseTimeToMinutes(string time)
