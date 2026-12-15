@@ -23,6 +23,15 @@ namespace dostavka
 
             int count = 0;
             int nextId = 1;
+
+            const int StatusCapacity = 20;
+            int[] statusDictIds = new int[StatusCapacity];
+            string[] statusDictNames = new string[StatusCapacity];
+            bool[] statusDictActive = new bool[StatusCapacity];
+
+            int statusDictCount = 0;
+            int nextStatusDictId = 1;
+
             bool running = true;
 
             while (running)
@@ -65,10 +74,14 @@ namespace dostavka
                         Pause();
                         break;
                     case "11":
-                        SeedSampleOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+                        ManageStatusesMenu(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity);
                         Pause();
                         break;
                     case "12":
+                        SeedSampleOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity);
+                        Pause();
+                        break;
+                    case "13":
                         ShowAbout();
                         Pause();
                         break;
@@ -97,8 +110,9 @@ namespace dostavka
             Console.WriteLine("8 - завантажити з файлу");
             Console.WriteLine("9 - експорт у CSV");
             Console.WriteLine("10 - підсумки");
-            Console.WriteLine("11 - заповнити тестовими записами");
-            Console.WriteLine("12 - довідка про програму");
+            Console.WriteLine("11 - довідник статусів");
+            Console.WriteLine("12 - заповнити тестовими записами");
+            Console.WriteLine("13 - довідка про програму");
             Console.WriteLine("0 - вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -331,6 +345,142 @@ namespace dostavka
 
                 return value;
             }
+        }
+
+        static int FindStatusIndexById(int[] statusDictIds, int statusDictCount, int id)
+        {
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                if (statusDictIds[i] == id)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        static void ManageStatusesMenu(
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            ref int statusDictCount,
+            ref int nextStatusDictId,
+            int statusCapacity)
+        {
+            Console.WriteLine("=== Довідник статусів ===");
+            Console.WriteLine("1 - показати всі статуси");
+            Console.WriteLine("2 - додати статус");
+            Console.WriteLine("3 - вимкнути статус");
+            Console.WriteLine("0 - назад");
+            int action = ReadInt("Ваш вибір (0-3): ", 0, 3);
+            Console.WriteLine();
+
+            if (action == 1)
+            {
+                PrintAllStatuses(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+            }
+            else if (action == 2)
+            {
+                AddStatus(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, statusCapacity);
+            }
+            else if (action == 3)
+            {
+                DisableStatus(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+            }
+        }
+
+        static void PrintAllStatuses(
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            int statusDictCount)
+        {
+            if (statusDictCount == 0)
+            {
+                Console.WriteLine("Довідник статусів порожній.");
+                return;
+            }
+
+            Console.WriteLine($"{"Код",4} {"Назва статусу",-22} {"Стан",-12}");
+            Console.WriteLine(new string('-', 40));
+
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                string state = statusDictActive[i] ? "активний" : "вимкнений";
+                Console.WriteLine($"{statusDictIds[i],4} {statusDictNames[i],-22} {state,-12}");
+            }
+
+            Console.WriteLine(new string('-', 40));
+            Console.WriteLine($"Усього позицій у довіднику: {statusDictCount}.");
+        }
+
+        static void AddStatus(
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            ref int statusDictCount,
+            ref int nextStatusDictId,
+            int statusCapacity)
+        {
+            if (statusDictCount == statusCapacity)
+            {
+                Console.WriteLine("Довідник статусів заповнений.");
+                return;
+            }
+
+            string name = ReadText("Назва статусу: ", 2);
+
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                if (statusDictNames[i].Trim().ToLower() == name.Trim().ToLower())
+                {
+                    Console.WriteLine("Помилка: такий статус уже є в довіднику.");
+                    return;
+                }
+            }
+
+            statusDictIds[statusDictCount] = nextStatusDictId;
+            statusDictNames[statusDictCount] = name;
+            statusDictActive[statusDictCount] = true;
+
+            statusDictCount++;
+            nextStatusDictId++;
+
+            Console.WriteLine($"Додано статус №{statusDictIds[statusDictCount - 1]}: «{name}».");
+        }
+
+        static void DisableStatus(
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            int statusDictCount)
+        {
+            if (statusDictCount == 0)
+            {
+                Console.WriteLine("Довідник статусів порожній.");
+                return;
+            }
+
+            PrintAllStatuses(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+            Console.WriteLine();
+
+            int id = ReadInt("Введіть код статусу для вимкнення: ", 1, int.MaxValue);
+            int index = FindStatusIndexById(statusDictIds, statusDictCount, id);
+
+            if (index == -1)
+            {
+                Console.WriteLine($"Статус із кодом {id} не знайдено.");
+                return;
+            }
+
+            if (!statusDictActive[index])
+            {
+                Console.WriteLine($"Статус «{statusDictNames[index]}» уже вимкнено.");
+                return;
+            }
+
+            statusDictActive[index] = false;
+            Console.WriteLine($"Статус «{statusDictNames[index]}» вимкнено. Старі замовлення збережуть його назву.");
         }
 
         static void ShowAbout()
@@ -931,8 +1081,27 @@ namespace dostavka
             int[] statusIds,
             ref int count,
             ref int nextId,
-            int capacity)
+            int capacity,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            ref int statusDictCount,
+            ref int nextStatusDictId,
+            int statusCapacity)
         {
+            if (statusDictCount == 0)
+            {
+                string[] defaultStatuses = { "Нове", "Готується", "У дорозі", "Доставлено", "Скасовано" };
+                for (int i = 0; i < defaultStatuses.Length && statusDictCount < statusCapacity; i++)
+                {
+                    statusDictIds[statusDictCount] = nextStatusDictId;
+                    statusDictNames[statusDictCount] = defaultStatuses[i];
+                    statusDictActive[statusDictCount] = true;
+                    statusDictCount++;
+                    nextStatusDictId++;
+                }
+            }
+
             string[] sampleClients = { "Ковальчук О.І.", "Мельник Т.В.", "Бондаренко С.М.", "Ткаченко І.П.", "Шевченко М.О.", "Кравчук А.С." };
             string[] sampleAddresses = { "вул. Корзо, 12", "пл. Петефі, 24", "вул. Минайська, 8", "вул. Митна, 19", "пр. Свободи, 31", "вул. Довженка, 11" };
             string[] sampleContents = { "Піца Маргарита, кола", "Бургер меню, картопля", "Суші сет Філадельфія", "Борщ, вареники, узвар", "Паста Карбонара, сік", "Шаурма фірмова, айран" };
