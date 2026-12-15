@@ -14,40 +14,29 @@ namespace dostavka
 
             while (running)
             {
-                Console.WriteLine("=== Доставка їжі ===");
-                Console.WriteLine("1 - довідка про програму");
-                Console.WriteLine("2 - таблиця вартості доставки");
-                Console.WriteLine("3 - завантаження кур'єрів за днями");
-                Console.WriteLine("0 - вихід");
-                Console.Write("Ваш вибір: ");
-
+                ShowMenu();
                 string choice = Console.ReadLine();
                 Console.WriteLine();
 
                 switch (choice)
                 {
-                    case "1":
-                        ShowAbout();
-                        Pause();
-                        break;
-                    case "2":
-                        ShowDeliveryCostTable();
-                        Pause();
-                        break;
-                    case "3":
-                        ShowCourierWorkloadTable();
-                        Pause();
-                        break;
-                    case "0":
-                        running = false;
-                        Console.WriteLine("До побачення.");
-                        break;
-                    default:
-                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
-                        Pause();
-                        break;
+                    case "1": ShowAbout(); Pause(); break;
+                    case "2": ShowDeliveryCostTable(); Pause(); break;
+                    case "3": ShowCourierWorkloadTable(); Pause(); break;
+                    case "0": running = false; Console.WriteLine("До побачення."); break;
+                    default: Console.WriteLine("Немає такого пункту. Спробуйте ще раз."); Pause(); break;
                 }
             }
+        }
+
+        static void ShowMenu()
+        {
+            Console.WriteLine("=== Доставка їжі ===");
+            Console.WriteLine("1 - довідка про програму");
+            Console.WriteLine("2 - таблиця вартості доставки");
+            Console.WriteLine("3 - завантаження кур'єрів за днями");
+            Console.WriteLine("0 - вихід");
+            Console.Write("Ваш вибір: ");
         }
 
         static void Pause()
@@ -77,6 +66,16 @@ namespace dostavka
             Console.WriteLine("\nПідсумкова величина: середній час доставки по кожному кур'єру.");
         }
 
+        static double CalculateDeliveryCost(double distance)
+        {
+            return 50.0 + distance * 14.5;
+        }
+
+        static int CalculateCourierOrders(int courierIndex, int dayIndex)
+        {
+            return 4 + (courierIndex * 2 + dayIndex) % 7;
+        }
+
         static void ShowDeliveryCostTable()
         {
             double from = 1.0;
@@ -89,7 +88,7 @@ namespace dostavka
 
             for (double distance = from; distance <= to + 1e-9; distance += step)
             {
-                double price = 50.0 + distance * 14.5;
+                double price = CalculateDeliveryCost(distance);
                 Console.WriteLine($"{distance,15:F2}{price,18:F2}");
             }
         }
@@ -125,11 +124,11 @@ namespace dostavka
             for (int row = 1; row <= rows; row++)
             {
                 int rowSum = 0;
-                Console.Write($"{$"Кур'єр {row}",-12}");
+                Console.Write($"{"Кур'єр " + row,-12}");
 
                 for (int col = 1; col <= cols; col++)
                 {
-                    int orders = 4 + (row * 2 + col) % 7;
+                    int orders = CalculateCourierOrders(row, col);
                     rowSum += orders;
                     Console.Write($"{orders,9}");
                 }
@@ -147,7 +146,7 @@ namespace dostavka
                 int colSum = 0;
                 for (int row = 1; row <= rows; row++)
                 {
-                    colSum += 4 + (row * 2 + col) % 7;
+                    colSum += CalculateCourierOrders(row, col);
                 }
                 grandTotal += colSum;
                 Console.Write($"{colSum,9}");
