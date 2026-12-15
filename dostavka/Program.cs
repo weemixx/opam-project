@@ -363,6 +363,18 @@ namespace dostavka
                 out _);
         }
 
+        static string ReadCsvPath(string prompt, string defaultFileName)
+        {
+            Console.Write(prompt);
+            string fileName = Normalize(Console.ReadLine());
+            if (fileName.Length == 0)
+            {
+                fileName = defaultFileName;
+            }
+
+            return PathTo(fileName);
+        }
+
         static void CsvMenu(
             int[] ids,
             string[] clients,
@@ -419,7 +431,7 @@ namespace dostavka
             int[] statusIds,
             int count)
         {
-            string path = PathTo("records.csv");
+            string path = ReadCsvPath("Ім'я файлу для експорту (Enter для records.csv): ", "records.csv");
             string[] lines = new string[count + 1];
 
             lines[0] = string.Join(
@@ -455,6 +467,18 @@ namespace dostavka
                 Console.WriteLine($"Вивантажено записів: {count}");
                 Console.WriteLine($"Файл: {path}");
             }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine($"Файл не знайдено: {path}");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine($"Папку для запису не знайдено: {path}");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Немає прав доступу для запису у файл: {path}");
+            }
             catch (IOException e)
             {
                 Console.WriteLine($"Не вдалося записати: {e.Message}");
@@ -479,7 +503,24 @@ namespace dostavka
             int statusDictCount,
             ref bool hasUnsavedChanges)
         {
-            string path = PathTo("records.csv");
+            Console.WriteLine("Оберіть режим імпорту:");
+            Console.WriteLine("1 - додати до існуючих записів");
+            Console.WriteLine("2 - замінити існуючі записи");
+            int mode = ReadInt("Ваш вибір (1-2): ", 1, 2);
+            bool appendMode = (mode == 1);
+            Console.WriteLine();
+
+            if (!appendMode && count > 0)
+            {
+                bool confirmed = ReadYesNo($"У сховищі вже є {count} записів. Замінити їх даними з CSV? (так/ні): ");
+                if (!confirmed)
+                {
+                    Console.WriteLine("Імпорт скасовано.");
+                    return;
+                }
+            }
+
+            string path = ReadCsvPath("Ім'я файлу для імпорту (Enter для records.csv): ", "records.csv");
             string[] lines;
 
             try
@@ -489,6 +530,16 @@ namespace dostavka
             catch (FileNotFoundException)
             {
                 Console.WriteLine($"Файл не знайдено: {path}");
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine($"Папку не знайдено: {path}");
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Немає прав доступу до файлу: {path}");
                 return;
             }
             catch (IOException e)
@@ -504,6 +555,8 @@ namespace dostavka
                 return;
             }
 
+            int maxCanAccept = appendMode ? (capacity - count) : capacity;
+
             int[] tempIds = new int[capacity];
             string[] tempClients = new string[capacity];
             string[] tempAddresses = new string[capacity];
@@ -518,6 +571,7 @@ namespace dostavka
             int errorCount = 0;
             int readCount = 0;
             int acceptedCount = 0;
+            int overflowCount = 0;
             int maxId = 0;
             bool headerChecked = false;
 
@@ -571,7 +625,9 @@ namespace dostavka
                     continue;
                 }
 
-                if (FindIndexById(tempIds, acceptedCount, id) != -1)
+                bool duplicateInTemp = FindIndexById(tempIds, acceptedCount, id) != -1;
+                bool duplicateInStorage = appendMode && FindIndexById(ids, count, id) != -1;
+                if (duplicateInTemp || duplicateInStorage)
                 {
                     errors[errorCount] = $"рядок {lineNumber}: дубльований номер замовлення {id}";
                     errorCount++;
@@ -656,9 +712,10 @@ namespace dostavka
                     continue;
                 }
 
-                if (acceptedCount == capacity)
+                if (acceptedCount >= maxCanAccept)
                 {
-                    break;
+                    overflowCount++;
+                    continue;
                 }
 
                 tempIds[acceptedCount] = id;
@@ -681,31 +738,68 @@ namespace dostavka
 
             if (acceptedCount > 0)
             {
-                for (int i = 0; i < acceptedCount; i++)
+                if (appendMode)
                 {
-                    ids[i] = tempIds[i];
-                    clients[i] = tempClients[i];
-                    addresses[i] = tempAddresses[i];
-                    orderContents[i] = tempContents[i];
-                    sums[i] = tempSums[i];
-                    couriers[i] = tempCouriers[i];
-                    acceptedTimes[i] = tempAccepted[i];
-                    deliveryTimes[i] = tempDelivered[i];
-                    statusIds[i] = tempStatuses[i];
+                    for (int i = 0; i < acceptedCount; i++)
+                    {
+                        ids[count + i] = tempIds[i];
+                        clients[count + i] = tempClients[i];
+                        addresses[count + i] = tempAddresses[i];
+                        orderContents[count + i] = tempContents[i];
+                        sums[count + i] = tempSums[i];
+                        couriers[count + i] = tempCouriers[i];
+                        acceptedTimes[count + i] = tempAccepted[i];
+                        deliveryTimes[count + i] = tempDelivered[i];
+                        statusIds[count + i] = tempStatuses[i];
+                    }
+
+                    count += acceptedCount;
+                    if (maxId >= nextId)
+                    {
+                        nextId = maxId + 1;
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < acceptedCount; i++)
+                    {
+                        ids[i] = tempIds[i];
+                        clients[i] = tempClients[i];
+                        addresses[i] = tempAddresses[i];
+                        orderContents[i] = tempContents[i];
+                        sums[i] = tempSums[i];
+                        couriers[i] = tempCouriers[i];
+                        acceptedTimes[i] = tempAccepted[i];
+                        deliveryTimes[i] = tempDelivered[i];
+                        statusIds[i] = tempStatuses[i];
+                    }
+
+                    count = acceptedCount;
+                    nextId = maxId + 1;
                 }
 
-                count = acceptedCount;
-                nextId = maxId + 1;
                 hasUnsavedChanges = true;
             }
 
+            Console.WriteLine();
+            Console.WriteLine($"Режим імпорту: {(appendMode ? "додати" : "замінити")}");
             Console.WriteLine($"Прочитано рядків: {readCount}");
             Console.WriteLine($"Прийнято: {acceptedCount}");
-            Console.WriteLine($"Відкинуто: {errorCount}");
+            Console.WriteLine($"Відкинуто через помилки: {errorCount}");
+
+            if (overflowCount > 0)
+            {
+                Console.WriteLine($"Не вмістилося через переповнення сховища (місткість {capacity}): {overflowCount}");
+            }
 
             for (int i = 0; i < errorCount; i++)
             {
                 Console.WriteLine($"  {errors[i]}");
+            }
+
+            if (!appendMode && acceptedCount == 0)
+            {
+                Console.WriteLine("Жодного коректного запису не знайдено — попередні дані залишено без змін.");
             }
         }
 
@@ -833,13 +927,13 @@ namespace dostavka
             int statusId)
         {
             return id + ";"
-                + client + ";"
-                + address + ";"
-                + content + ";"
+                + Escape(client) + ";"
+                + Escape(address) + ";"
+                + Escape(content) + ";"
                 + sum.ToString(CultureInfo.InvariantCulture) + ";"
-                + courier + ";"
-                + acceptedTime + ";"
-                + deliveryTime + ";"
+                + Escape(courier) + ";"
+                + Escape(acceptedTime) + ";"
+                + Escape(deliveryTime) + ";"
                 + statusId;
         }
 
@@ -1266,8 +1360,8 @@ namespace dostavka
                     break;
                 }
 
-                string[] parts = lines[i].Split(';');
-                if (parts.Length != 9)
+                string[] parts = SplitCsvLine(lines[i], ';', out bool hasUnclosedQuote);
+                if (hasUnclosedQuote || parts.Length != 9)
                 {
                     skipped++;
                     continue;
