@@ -43,19 +43,19 @@ namespace dostavka
                 switch (choice)
                 {
                     case "1":
-                        PrintAllOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+                        PrintAllOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, statusDictIds, statusDictNames, statusDictCount);
                         Pause();
                         break;
                     case "2":
-                        AddOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+                        AddOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, statusDictCount);
                         Pause();
                         break;
                     case "3":
-                        SearchOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+                        SearchOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, statusDictIds, statusDictNames, statusDictCount);
                         Pause();
                         break;
                     case "4":
-                        EditOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+                        EditOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, statusDictIds, statusDictNames, statusDictActive, statusDictCount);
                         Pause();
                         break;
                     case "5":
@@ -318,8 +318,90 @@ namespace dostavka
             }
         }
 
-        static int ReadOptionalInt(string prompt, int currentValue, int min, int max)
+        static int FindStatusIndexById(int[] statusDictIds, int statusDictCount, int id)
         {
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                if (statusDictIds[i] == id)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        static string GetStatusName(int[] statusDictIds, string[] statusDictNames, int statusDictCount, int id)
+        {
+            int index = FindStatusIndexById(statusDictIds, statusDictCount, id);
+            if (index >= 0)
+            {
+                return statusDictNames[index];
+            }
+            return "(невідомий)";
+        }
+
+        static bool HasActiveStatuses(bool[] statusDictActive, int statusDictCount)
+        {
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                if (statusDictActive[i])
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static void PrintActiveStatuses(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount)
+        {
+            Console.WriteLine("Доступні активні статуси:");
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                if (statusDictActive[i])
+                {
+                    Console.WriteLine($"  {statusDictIds[i]} - {statusDictNames[i]}");
+                }
+            }
+        }
+
+        static int ReadActiveStatusId(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount)
+        {
+            PrintActiveStatuses(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+
+            while (true)
+            {
+                int chosenId = ReadInt("Оберіть код статусу: ", 1, int.MaxValue);
+                int index = FindStatusIndexById(statusDictIds, statusDictCount, chosenId);
+
+                if (index == -1)
+                {
+                    Console.WriteLine("Помилка: статусу з таким кодом немає в довіднику.");
+                    continue;
+                }
+
+                if (!statusDictActive[index])
+                {
+                    Console.WriteLine($"Помилка: статус «{statusDictNames[index]}» вимкнено і недоступний для вибору.");
+                    continue;
+                }
+
+                return chosenId;
+            }
+        }
+
+        static int ReadOptionalActiveStatusId(
+            string prompt,
+            int currentValue,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            int statusDictCount)
+        {
+            if (HasActiveStatuses(statusDictActive, statusDictCount))
+            {
+                PrintActiveStatuses(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+            }
+
             while (true)
             {
                 Console.Write(prompt);
@@ -331,32 +413,27 @@ namespace dostavka
                     return currentValue;
                 }
 
-                if (!int.TryParse(trimmed, out int value))
+                if (!int.TryParse(trimmed, out int chosenId))
                 {
                     Console.WriteLine("Помилка: введіть ціле число.");
                     continue;
                 }
 
-                if (value < min || value > max)
+                int index = FindStatusIndexById(statusDictIds, statusDictCount, chosenId);
+                if (index == -1)
                 {
-                    Console.WriteLine($"Помилка: значення має бути в межах від {min} до {max}.");
+                    Console.WriteLine("Помилка: статусу з таким кодом немає в довіднику.");
                     continue;
                 }
 
-                return value;
-            }
-        }
-
-        static int FindStatusIndexById(int[] statusDictIds, int statusDictCount, int id)
-        {
-            for (int i = 0; i < statusDictCount; i++)
-            {
-                if (statusDictIds[i] == id)
+                if (!statusDictActive[index])
                 {
-                    return i;
+                    Console.WriteLine($"Помилка: статус «{statusDictNames[index]}» вимкнено і недоступний для вибору.");
+                    continue;
                 }
+
+                return chosenId;
             }
-            return -1;
         }
 
         static void ManageStatusesMenu(
@@ -515,11 +592,21 @@ namespace dostavka
             int[] statusIds,
             ref int count,
             ref int nextId,
-            int capacity)
+            int capacity,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            int statusDictCount)
         {
             if (count == capacity)
             {
                 Console.WriteLine("Сховище заповнене, видаліть щось зайве.");
+                return;
+            }
+
+            if (!HasActiveStatuses(statusDictActive, statusDictCount))
+            {
+                Console.WriteLine("Довідник статусів порожній або немає активних статусів. Спочатку додайте статус у довіднику.");
                 return;
             }
 
@@ -530,7 +617,7 @@ namespace dostavka
             string courier = ReadText("Кур'єр: ", 2);
             string acceptedTime = ReadTime("Час прийняття (ГГ:ХХ): ");
             string deliveryTime = ReadTime("Час доставки (ГГ:ХХ): ");
-            int statusId = ReadInt("Код статусу (1-5): ", 1, 5);
+            int statusId = ReadActiveStatusId(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
 
             ids[count] = nextId;
             clients[count] = client;
@@ -562,8 +649,8 @@ namespace dostavka
 
         static void PrintTableHeader()
         {
-            Console.WriteLine($"{"№",3} {"Клієнт",-16} {"Адреса",-18} {"Склад замовлення",-22} {"Сума",9} {"Кур'єр",-15} {"Прийнято",9} {"Доставл.",9} {"Статус",6}");
-            Console.WriteLine(new string('-', 115));
+            Console.WriteLine($"{"№",3} {"Клієнт",-16} {"Адреса",-18} {"Склад замовлення",-22} {"Сума",9} {"Кур'єр",-15} {"Прийнято",9} {"Доставл.",9} {"Статус",-14}");
+            Console.WriteLine(new string('-', 123));
         }
 
         static void PrintOrderRow(
@@ -575,9 +662,9 @@ namespace dostavka
             string courier,
             string acceptedTime,
             string deliveryTime,
-            int statusId)
+            string statusName)
         {
-            Console.WriteLine($"{id,3} {client,-16} {address,-18} {content,-22} {sum,9:F2} {courier,-15} {acceptedTime,9} {deliveryTime,9} {statusId,6}");
+            Console.WriteLine($"{id,3} {client,-16} {address,-18} {content,-22} {sum,9:F2} {courier,-15} {acceptedTime,9} {deliveryTime,9} {statusName,-14}");
         }
 
         static void SearchOrders(
@@ -590,7 +677,10 @@ namespace dostavka
             string[] acceptedTimes,
             string[] deliveryTimes,
             int[] statusIds,
-            int count)
+            int count,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            int statusDictCount)
         {
             if (count == 0)
             {
@@ -608,18 +698,18 @@ namespace dostavka
             if (mode == 1)
             {
                 string query = ReadText("Введіть частину імені клієнта: ", 1);
-                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, clients, query);
+                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, clients, query, statusDictIds, statusDictNames, statusDictCount);
             }
             else if (mode == 2)
             {
                 string query = ReadText("Введіть частину імені кур'єра: ", 1);
-                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, couriers, query);
+                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, couriers, query, statusDictIds, statusDictNames, statusDictCount);
             }
             else
             {
                 double from = ReadDouble("Мінімальна сума замовлення (грн): ", 0.0, 100000.0);
                 double to = ReadDouble("Максимальна сума замовлення (грн): ", 0.0, 100000.0);
-                SearchBySumRange(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, from, to);
+                SearchBySumRange(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, from, to, statusDictIds, statusDictNames, statusDictCount);
             }
         }
 
@@ -635,7 +725,10 @@ namespace dostavka
             int[] statusIds,
             int count,
             string[] targetField,
-            string query)
+            string query,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            int statusDictCount)
         {
             int found = 0;
 
@@ -647,7 +740,8 @@ namespace dostavka
                     {
                         PrintTableHeader();
                     }
-                    PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusIds[i]);
+                    string statusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[i]);
+                    PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusName);
                     found++;
                 }
             }
@@ -658,7 +752,7 @@ namespace dostavka
             }
             else
             {
-                Console.WriteLine(new string('-', 115));
+                Console.WriteLine(new string('-', 123));
                 Console.WriteLine($"Знайдено записів: {found}.");
             }
         }
@@ -675,7 +769,10 @@ namespace dostavka
             int[] statusIds,
             int count,
             double from,
-            double to)
+            double to,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            int statusDictCount)
         {
             if (from > to)
             {
@@ -693,7 +790,8 @@ namespace dostavka
                     {
                         PrintTableHeader();
                     }
-                    PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusIds[i]);
+                    string statusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[i]);
+                    PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusName);
                     found++;
                 }
             }
@@ -704,7 +802,7 @@ namespace dostavka
             }
             else
             {
-                Console.WriteLine(new string('-', 115));
+                Console.WriteLine(new string('-', 123));
                 Console.WriteLine($"Знайдено записів: {found}.");
             }
         }
@@ -719,7 +817,11 @@ namespace dostavka
             string[] acceptedTimes,
             string[] deliveryTimes,
             int[] statusIds,
-            int count)
+            int count,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            int statusDictCount)
         {
             if (count == 0)
             {
@@ -745,7 +847,15 @@ namespace dostavka
             string newCourier = ReadOptionalText($"Кур'єр [{couriers[index]}]: ", couriers[index], 2);
             string newAccepted = ReadOptionalTime($"Час прийняття [{acceptedTimes[index]}]: ", acceptedTimes[index]);
             string newDelivered = ReadOptionalTime($"Час доставки [{deliveryTimes[index]}]: ", deliveryTimes[index]);
-            int newStatus = ReadOptionalInt($"Код статусу [{statusIds[index]}]: ", statusIds[index], 1, 5);
+
+            string currentStatusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[index]);
+            int newStatus = ReadOptionalActiveStatusId(
+                $"Код статусу [{statusIds[index]} - {currentStatusName}]: ",
+                statusIds[index],
+                statusDictIds,
+                statusDictNames,
+                statusDictActive,
+                statusDictCount);
 
             clients[index] = newClient;
             addresses[index] = newAddress;
@@ -1027,7 +1137,10 @@ namespace dostavka
             string[] acceptedTimes,
             string[] deliveryTimes,
             int[] statusIds,
-            int count)
+            int count,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            int statusDictCount)
         {
             if (count == 0)
             {
@@ -1039,10 +1152,11 @@ namespace dostavka
 
             for (int i = 0; i < count; i++)
             {
-                PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusIds[i]);
+                string statusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[i]);
+                PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusName);
             }
 
-            Console.WriteLine(new string('-', 115));
+            Console.WriteLine(new string('-', 123));
             Console.WriteLine($"Записів: {count}.");
 
             double overallAverage = CalculateAverageDeliveryTime(acceptedTimes, deliveryTimes, count);
