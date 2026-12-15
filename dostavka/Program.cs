@@ -46,6 +46,52 @@ namespace dostavka
             Console.Clear();
         }
 
+        static int ReadInt(string prompt, int min, int max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = Console.ReadLine();
+
+                if (!int.TryParse(input, out int value))
+                {
+                    Console.WriteLine("Помилка: введіть ціле число.");
+                    continue;
+                }
+
+                if (value < min || value > max)
+                {
+                    Console.WriteLine($"Помилка: значення має бути в межах від {min} до {max}.");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
+        static double ReadDouble(string prompt, double min, double max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = Console.ReadLine();
+
+                if (!double.TryParse(input, out double value))
+                {
+                    Console.WriteLine("Помилка: введіть дробове або ціле число.");
+                    continue;
+                }
+
+                if (value < min || value > max)
+                {
+                    Console.WriteLine($"Помилка: значення має бути в межах від {min:F2} до {max:F2}.");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
         static void ShowAbout()
         {
             Console.WriteLine("Тема проєкту: Доставка їжі");
@@ -95,19 +141,8 @@ namespace dostavka
 
         static void ShowCourierWorkloadTable()
         {
-            Console.Write("Введіть кількість кур'єрів (рядків): ");
-            if (!int.TryParse(Console.ReadLine(), out int rows) || rows <= 0)
-            {
-                Console.WriteLine("Помилка: введіть ціле число більше за нуль.");
-                return;
-            }
-
-            Console.Write("Введіть кількість днів (стовпців): ");
-            if (!int.TryParse(Console.ReadLine(), out int cols) || cols <= 0)
-            {
-                Console.WriteLine("Помилка: введіть ціле число більше за нуль.");
-                return;
-            }
+            int rows = ReadInt("Введіть кількість кур'єрів (1-20): ", 1, 20);
+            int cols = ReadInt("Введіть кількість днів (1-14): ", 1, 14);
 
             Console.WriteLine("\nКількість доставлених замовлень:\n");
 
