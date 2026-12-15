@@ -267,6 +267,62 @@ namespace dostavka
             Console.WriteLine($"\nДодано замовлення №{ids[count - 1]}.");
         }
 
+        static int ParseTimeToMinutes(string time)
+        {
+            string[] parts = time.Split(':');
+            int hours = int.Parse(parts[0]);
+            int minutes = int.Parse(parts[1]);
+            return hours * 60 + minutes;
+        }
+
+        static double CalculateAverageDeliveryTime(string[] acceptedTimes, string[] deliveryTimes, int count)
+        {
+            if (count == 0)
+            {
+                return 0;
+            }
+
+            int totalMinutes = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int duration = ParseTimeToMinutes(deliveryTimes[i]) - ParseTimeToMinutes(acceptedTimes[i]);
+                if (duration < 0)
+                {
+                    duration += 24 * 60;
+                }
+                totalMinutes += duration;
+            }
+
+            return (double)totalMinutes / count;
+        }
+
+        static double CalculateCourierAverageDeliveryTime(
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int count,
+            string courierName)
+        {
+            int totalMinutes = 0;
+            int courierOrders = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (couriers[i] == courierName)
+                {
+                    int duration = ParseTimeToMinutes(deliveryTimes[i]) - ParseTimeToMinutes(acceptedTimes[i]);
+                    if (duration < 0)
+                    {
+                        duration += 24 * 60;
+                    }
+                    totalMinutes += duration;
+                    courierOrders++;
+                }
+            }
+
+            return courierOrders > 0 ? (double)totalMinutes / courierOrders : 0;
+        }
+
         static void PrintAllOrders(
             int[] ids,
             string[] clients,
@@ -295,6 +351,29 @@ namespace dostavka
 
             Console.WriteLine(new string('-', 115));
             Console.WriteLine($"Записів: {count}.");
+
+            double overallAverage = CalculateAverageDeliveryTime(acceptedTimes, deliveryTimes, count);
+            Console.WriteLine($"Загальний середній час доставки: {overallAverage:F1} хв.");
+            Console.WriteLine("Середній час доставки по кур'єрах:");
+
+            for (int i = 0; i < count; i++)
+            {
+                bool alreadyPrinted = false;
+                for (int j = 0; j < i; j++)
+                {
+                    if (couriers[j] == couriers[i])
+                    {
+                        alreadyPrinted = true;
+                        break;
+                    }
+                }
+
+                if (!alreadyPrinted)
+                {
+                    double courierAvg = CalculateCourierAverageDeliveryTime(couriers, acceptedTimes, deliveryTimes, count, couriers[i]);
+                    Console.WriteLine($"- {couriers[i]}: {courierAvg:F1} хв");
+                }
+            }
         }
 
         static void SeedSampleOrders(
