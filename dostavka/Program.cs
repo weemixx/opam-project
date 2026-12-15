@@ -82,7 +82,8 @@ namespace dostavka
                     continue;
                 }
 
-                ShowMenu(logins[currentUserIndex], roles[currentUserIndex]);
+                string currentRole = roles[currentUserIndex];
+                ShowMenu(logins[currentUserIndex], currentRole);
                 string choice = Normalize(Console.ReadLine());
                 Console.WriteLine();
 
@@ -93,7 +94,7 @@ namespace dostavka
                         Pause();
                         break;
                     case "2":
-                        AddOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+                        AddOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, statusDictCount, currentRole);
                         Pause();
                         break;
                     case "3":
@@ -101,11 +102,11 @@ namespace dostavka
                         Pause();
                         break;
                     case "4":
-                        EditOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+                        EditOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, statusDictIds, statusDictNames, statusDictActive, statusDictCount, currentRole);
                         Pause();
                         break;
                     case "5":
-                        DeleteOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count);
+                        DeleteOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, currentRole);
                         Pause();
                         break;
                     case "6":
@@ -115,7 +116,10 @@ namespace dostavka
                     case "7":
                     case "8":
                     case "9":
-                        Console.WriteLine("Поки не зроблено.");
+                        if (EnsureAdminRole(currentRole))
+                        {
+                            Console.WriteLine("Поки не зроблено.");
+                        }
                         Pause();
                         break;
                     case "10":
@@ -123,11 +127,11 @@ namespace dostavka
                         Pause();
                         break;
                     case "11":
-                        ManageStatusesMenu(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity);
+                        ManageStatusesMenu(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity, currentRole);
                         Pause();
                         break;
                     case "12":
-                        SeedSampleOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity);
+                        SeedSampleOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity, currentRole);
                         Pause();
                         break;
                     case "13":
@@ -136,6 +140,10 @@ namespace dostavka
                         break;
                     case "14":
                         RunEncodingExperiment();
+                        Pause();
+                        break;
+                    case "15":
+                        ChangePassword(passwordHashes, currentUserIndex);
                         Pause();
                         break;
                     case "16":
@@ -155,6 +163,21 @@ namespace dostavka
             }
         }
 
+        static bool IsAdmin(string role)
+        {
+            return role == "адміністратор";
+        }
+
+        static bool EnsureAdminRole(string role)
+        {
+            if (!IsAdmin(role))
+            {
+                Console.WriteLine("Доступ заборонено: ця дія доступна лише адміністратору.");
+                return false;
+            }
+            return true;
+        }
+
         static void ShowAuthMenu()
         {
             Console.WriteLine("=== Доставка їжі: вхід у систему ===");
@@ -169,19 +192,40 @@ namespace dostavka
             Console.WriteLine("=== Доставка їжі ===");
             Console.WriteLine($"Користувач: {login} ({role})");
             Console.WriteLine("1 - показати всі замовлення");
-            Console.WriteLine("2 - додати замовлення");
+
+            if (IsAdmin(role))
+            {
+                Console.WriteLine("2 - додати замовлення");
+            }
+
             Console.WriteLine("3 - знайти за умовою");
-            Console.WriteLine("4 - змінити замовлення");
-            Console.WriteLine("5 - видалити замовлення");
+
+            if (IsAdmin(role))
+            {
+                Console.WriteLine("4 - змінити замовлення");
+                Console.WriteLine("5 - видалити замовлення");
+            }
+
             Console.WriteLine("6 - зведена таблиця");
-            Console.WriteLine("7 - зберегти у файл");
-            Console.WriteLine("8 - завантажити з файлу");
-            Console.WriteLine("9 - експорт у CSV");
+
+            if (IsAdmin(role))
+            {
+                Console.WriteLine("7 - зберегти у файл");
+                Console.WriteLine("8 - завантажити з файлу");
+                Console.WriteLine("9 - експорт у CSV");
+            }
+
             Console.WriteLine("10 - підсумки");
-            Console.WriteLine("11 - довідник статусів");
-            Console.WriteLine("12 - заповнити тестовими записами");
+
+            if (IsAdmin(role))
+            {
+                Console.WriteLine("11 - довідник статусів");
+                Console.WriteLine("12 - заповнити тестовими записами");
+            }
+
             Console.WriteLine("13 - довідка про програму");
             Console.WriteLine("14 - дослід кодів символів та UTF-8");
+            Console.WriteLine("15 - змінити пароль");
             Console.WriteLine("16 - вийти з облікового запису");
             Console.WriteLine("0 - вихід");
             Console.Write("Ваш вибір: ");
@@ -294,6 +338,33 @@ namespace dostavka
 
             Console.WriteLine("Неправильний логін або пароль.");
             return -1;
+        }
+
+        static void ChangePassword(int[] passwordHashes, int currentUserIndex)
+        {
+            string currentPassword = ReadPassword("Поточний пароль: ");
+            if (PasswordHash(currentPassword) != passwordHashes[currentUserIndex])
+            {
+                Console.WriteLine("Помилка: поточний пароль неправильний.");
+                return;
+            }
+
+            string newPassword = ReadPassword("Новий пароль (щонайменше 4 символи): ");
+            if (newPassword.Length < 4)
+            {
+                Console.WriteLine("Помилка: новий пароль закороткий (потрібно щонайменше 4 символи).");
+                return;
+            }
+
+            string confirmPassword = ReadPassword("Повторіть новий пароль: ");
+            if (newPassword != confirmPassword)
+            {
+                Console.WriteLine("Помилка: нові паролі не збігаються.");
+                return;
+            }
+
+            passwordHashes[currentUserIndex] = PasswordHash(newPassword);
+            Console.WriteLine("Пароль успішно змінено.");
         }
 
         static string ReadLogin(string prompt, int minLength, int maxLength)
@@ -973,8 +1044,14 @@ namespace dostavka
             bool[] statusDictActive,
             ref int statusDictCount,
             ref int nextStatusDictId,
-            int statusCapacity)
+            int statusCapacity,
+            string currentRole)
         {
+            if (!EnsureAdminRole(currentRole))
+            {
+                return;
+            }
+
             Console.WriteLine("=== Довідник статусів ===");
             Console.WriteLine("1 - показати всі статуси");
             Console.WriteLine("2 - додати статус");
@@ -1316,8 +1393,14 @@ namespace dostavka
             int[] statusDictIds,
             string[] statusDictNames,
             bool[] statusDictActive,
-            int statusDictCount)
+            int statusDictCount,
+            string currentRole)
         {
+            if (!EnsureAdminRole(currentRole))
+            {
+                return;
+            }
+
             if (count == capacity)
             {
                 Console.WriteLine("Сховище заповнене, видаліть щось зайве.");
@@ -1663,8 +1746,14 @@ namespace dostavka
             int[] statusDictIds,
             string[] statusDictNames,
             bool[] statusDictActive,
-            int statusDictCount)
+            int statusDictCount,
+            string currentRole)
         {
+            if (!EnsureAdminRole(currentRole))
+            {
+                return;
+            }
+
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє.");
@@ -1721,8 +1810,14 @@ namespace dostavka
             string[] acceptedTimes,
             string[] deliveryTimes,
             int[] statusIds,
-            ref int count)
+            ref int count,
+            string currentRole)
         {
+            if (!EnsureAdminRole(currentRole))
+            {
+                return;
+            }
+
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє.");
@@ -2043,8 +2138,14 @@ namespace dostavka
             bool[] statusDictActive,
             ref int statusDictCount,
             ref int nextStatusDictId,
-            int statusCapacity)
+            int statusCapacity,
+            string currentRole)
         {
+            if (!EnsureAdminRole(currentRole))
+            {
+                return;
+            }
+
             if (statusDictCount == 0)
             {
                 string[] defaultStatuses = { "Нове", "Готується", "У дорозі", "Доставлено", "Скасовано" };
