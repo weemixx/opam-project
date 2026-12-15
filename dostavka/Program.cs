@@ -10,6 +10,9 @@ namespace dostavka
             Console.OutputEncoding = Encoding.UTF8;
             Console.InputEncoding = Encoding.UTF8;
 
+            const int Capacity = 100;
+            double[] orderSums = new double[Capacity];
+            int count = 0;
             bool running = true;
 
             while (running)
@@ -20,11 +23,53 @@ namespace dostavka
 
                 switch (choice)
                 {
-                    case "1": ShowAbout(); Pause(); break;
-                    case "2": ShowDeliveryCostTable(); Pause(); break;
-                    case "3": ShowCourierWorkloadTable(); Pause(); break;
-                    case "0": running = false; Console.WriteLine("До побачення."); break;
-                    default: Console.WriteLine("Немає такого пункту. Спробуйте ще раз."); Pause(); break;
+                    case "1":
+                        ShowAbout();
+                        Pause();
+                        break;
+                    case "2":
+                        double from = ReadDouble("Введіть початкову відстань (км, 0,5 - 50): ", 0.5, 50.0);
+                        double to = ReadDouble($"Введіть кінцеву відстань (км, {from:F2} - 100): ", from, 100.0);
+                        double step = ReadDouble("Введіть крок зміни відстані (км, 0,1 - 20): ", 0.1, 20.0);
+                        PrintDeliveryCostTable(from, to, step);
+                        Pause();
+                        break;
+                    case "3":
+                        int rows = ReadInt("Введіть кількість кур'єрів (1-20): ", 1, 20);
+                        int cols = ReadInt("Введіть кількість днів (1-14): ", 1, 14);
+                        PrintCourierWorkloadTable(rows, cols);
+                        Pause();
+                        break;
+                    case "4":
+                        double newSum = ReadDouble("Введіть суму замовлення (грн, 1 - 50000): ", 1.0, 50000.0);
+                        AddOrderSum(orderSums, ref count, newSum, Capacity);
+                        Console.WriteLine($"Поточна кількість записів у Main: {count}");
+                        Pause();
+                        break;
+                    case "5":
+                        PrintOrderSums(orderSums, count);
+                        Pause();
+                        break;
+                    case "6":
+                        Console.WriteLine("Поки не зроблено.");
+                        Pause();
+                        break;
+                    case "7":
+                        Console.WriteLine("Поки не зроблено.");
+                        Pause();
+                        break;
+                    case "8":
+                        Console.WriteLine("Поки не зроблено.");
+                        Pause();
+                        break;
+                    case "0":
+                        running = false;
+                        Console.WriteLine("До побачення.");
+                        break;
+                    default:
+                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
+                        Pause();
+                        break;
                 }
             }
         }
@@ -35,6 +80,11 @@ namespace dostavka
             Console.WriteLine("1 - довідка про програму");
             Console.WriteLine("2 - таблиця вартості доставки");
             Console.WriteLine("3 - завантаження кур'єрів за днями");
+            Console.WriteLine("4 - додати суму замовлення");
+            Console.WriteLine("5 - показати всі суми замовлень");
+            Console.WriteLine("6 - видалити замовлення за номером");
+            Console.WriteLine("7 - показати статистику замовлень");
+            Console.WriteLine("8 - перевірка передавання значимих і посилальних типів");
             Console.WriteLine("0 - вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -122,15 +172,6 @@ namespace dostavka
             return 4 + (courierIndex * 2 + dayIndex) % 7;
         }
 
-        static void ShowDeliveryCostTable()
-        {
-            double from = ReadDouble("Введіть початкову відстань (км, 0,5 - 50): ", 0.5, 50.0);
-            double to = ReadDouble($"Введіть кінцеву відстань (км, {from:F2} - 100): ", from, 100.0);
-            double step = ReadDouble("Введіть крок зміни відстані (км, 0,1 - 20): ", 0.1, 20.0);
-
-            PrintDeliveryCostTable(from, to, step);
-        }
-
         static void PrintDeliveryCostTable(double from, double to, double step)
         {
             Console.WriteLine("\nТаблиця вартості доставки залежно від відстані:\n");
@@ -142,14 +183,6 @@ namespace dostavka
                 double price = CalculateDeliveryCost(distance);
                 Console.WriteLine($"{distance,15:F2}{price,18:F2}");
             }
-        }
-
-        static void ShowCourierWorkloadTable()
-        {
-            int rows = ReadInt("Введіть кількість кур'єрів (1-20): ", 1, 20);
-            int cols = ReadInt("Введіть кількість днів (1-14): ", 1, 14);
-
-            PrintCourierWorkloadTable(rows, cols);
         }
 
         static void PrintCourierWorkloadTable(int rows, int cols)
@@ -198,6 +231,36 @@ namespace dostavka
             }
 
             Console.WriteLine($"{grandTotal,10}");
+        }
+
+        static void AddOrderSum(double[] values, ref int count, double newValue, int capacity)
+        {
+            if (count >= capacity)
+            {
+                Console.WriteLine("Помилка: сховище заповнене, додати нове замовлення неможливо.");
+                return;
+            }
+
+            values[count] = newValue;
+            count++;
+            Console.WriteLine($"Замовлення №{count} на суму {newValue:F2} грн додано.");
+        }
+
+        static void PrintOrderSums(double[] values, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Список замовлень порожній.");
+                return;
+            }
+
+            Console.WriteLine($"{"№",5}{"Сума замовлення (грн)",25}");
+            Console.WriteLine(new string('-', 30));
+
+            for (int i = 0; i < count; i++)
+            {
+                Console.WriteLine($"{i + 1,5}{values[i],25:F2}");
+            }
         }
     }
 }
