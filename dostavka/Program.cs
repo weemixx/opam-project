@@ -21,7 +21,6 @@ namespace dostavka
             string[] fullNames = new string[UserCapacity];
             string[] roles = new string[UserCapacity];
             bool[] userActive = new bool[UserCapacity];
-
             int userCount = 0;
             int nextUserId = 1;
 
@@ -35,7 +34,6 @@ namespace dostavka
             string[] acceptedTimes = new string[Capacity];
             string[] deliveryTimes = new string[Capacity];
             int[] statusIds = new int[Capacity];
-
             int count = 0;
             int nextId = 1;
 
@@ -43,7 +41,6 @@ namespace dostavka
             int[] statusDictIds = new int[StatusCapacity];
             string[] statusDictNames = new string[StatusCapacity];
             bool[] statusDictActive = new bool[StatusCapacity];
-
             int statusDictCount = 0;
             int nextStatusDictId = 1;
 
@@ -176,7 +173,7 @@ namespace dostavka
                                 EnsureDefaultAdmin(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
                                 hasUnsavedChanges = false;
 
-                                int reloadedIndex = FindUserIndexByLogin(logins, userCount, currentLogin);
+                                int reloadedIndex = FindTextIndex(logins, userCount, currentLogin);
                                 if (reloadedIndex >= 0 && userActive[reloadedIndex])
                                 {
                                     currentUserIndex = reloadedIndex;
@@ -195,11 +192,7 @@ namespace dostavka
                         Pause();
                         break;
                     case "9":
-                        CsvMenu(
-                            ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds,
-                            ref count, ref nextId, Capacity,
-                            statusDictIds, statusDictCount,
-                            currentRole, ref hasUnsavedChanges);
+                        CsvMenu(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictCount, currentRole, ref hasUnsavedChanges);
                         Pause();
                         break;
                     case "10":
@@ -261,21 +254,9 @@ namespace dostavka
 
         static string Escape(string value)
         {
-            if (value == null)
-            {
-                return "";
-            }
-
-            bool needQuotes = value.Contains(Separator)
-                || value.Contains("\"")
-                || value.Contains("\n")
-                || value.Contains("\r");
-
-            if (!needQuotes)
-            {
-                return value;
-            }
-
+            if (value == null) return "";
+            bool needQuotes = value.Contains(Separator) || value.Contains("\"") || value.Contains("\n") || value.Contains("\r");
+            if (!needQuotes) return value;
             return "\"" + value.Replace("\"", "\"\"") + "\"";
         }
 
@@ -290,7 +271,6 @@ namespace dostavka
             for (int i = 0; i < line.Length; i++)
             {
                 char c = line[i];
-
                 if (inQuotes)
                 {
                     if (c == '"')
@@ -318,10 +298,7 @@ namespace dostavka
                     }
                     else if (c == separator)
                     {
-                        if (fieldCount < buffer.Length)
-                        {
-                            buffer[fieldCount] = current;
-                        }
+                        if (fieldCount < buffer.Length) buffer[fieldCount] = current;
                         fieldCount++;
                         current = "";
                     }
@@ -332,71 +309,47 @@ namespace dostavka
                 }
             }
 
-            if (inQuotes)
-            {
-                hasUnclosedQuote = true;
-            }
-
-            if (fieldCount < buffer.Length)
-            {
-                buffer[fieldCount] = current;
-            }
+            if (inQuotes) hasUnclosedQuote = true;
+            if (fieldCount < buffer.Length) buffer[fieldCount] = current;
             fieldCount++;
 
             int resultLength = fieldCount < buffer.Length ? fieldCount : buffer.Length;
             string[] result = new string[resultLength];
-            for (int i = 0; i < resultLength; i++)
-            {
-                result[i] = buffer[i];
-            }
-
+            for (int i = 0; i < resultLength; i++) result[i] = buffer[i];
             return result;
         }
 
-        static bool IsValidCsvTime(string value)
+        static bool TryParseTime(string value, bool strictTwoDigits, out string formatted)
         {
-            return DateTime.TryParseExact(
-                value,
-                "HH:mm",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out _);
+            formatted = "";
+            if (string.IsNullOrEmpty(value)) return false;
+
+            string[] parts = value.Split(':');
+            if (parts.Length != 2) return false;
+            if (strictTwoDigits && (parts[0].Length != 2 || parts[1].Length != 2)) return false;
+
+            if (!int.TryParse(parts[0], out int hours) || !int.TryParse(parts[1], out int minutes)) return false;
+            if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return false;
+
+            formatted = $"{hours:D2}:{minutes:D2}";
+            return true;
         }
 
         static string ReadCsvPath(string prompt, string defaultFileName)
         {
             Console.Write(prompt);
             string fileName = Normalize(Console.ReadLine());
-            if (fileName.Length == 0)
-            {
-                fileName = defaultFileName;
-            }
-
+            if (fileName.Length == 0) fileName = defaultFileName;
             return PathTo(fileName);
         }
 
         static void CsvMenu(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            ref int count,
-            ref int nextId,
-            int capacity,
-            int[] statusDictIds,
-            int statusDictCount,
-            string currentRole,
-            ref bool hasUnsavedChanges)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds,
+            ref int count, ref int nextId, int capacity, int[] statusDictIds, int statusDictCount,
+            string currentRole, ref bool hasUnsavedChanges)
         {
-            if (!EnsureAdminRole(currentRole))
-            {
-                return;
-            }
+            if (!EnsureAdminRole(currentRole)) return;
 
             Console.WriteLine("=== Обмін даними у форматі CSV ===");
             Console.WriteLine("1 - експорт замовлень у CSV");
@@ -411,40 +364,18 @@ namespace dostavka
             }
             else if (action == 2)
             {
-                ImportCsv(
-                    ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds,
-                    ref count, ref nextId, capacity,
-                    statusDictIds, statusDictCount,
-                    ref hasUnsavedChanges);
+                ImportCsv(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, capacity, statusDictIds, statusDictCount, ref hasUnsavedChanges);
             }
         }
 
         static void ExportCsv(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count)
         {
             string path = ReadCsvPath("Ім'я файлу для експорту (Enter для records.csv): ", "records.csv");
             string[] lines = new string[count + 1];
 
-            lines[0] = string.Join(
-                Separator,
-                "Номер",
-                "Клієнт",
-                "Адреса",
-                "Склад замовлення",
-                "Сума",
-                "Кур'єр",
-                "Час прийняття",
-                "Час доставки",
-                "Статус");
+            lines[0] = string.Join(Separator, "Номер", "Клієнт", "Адреса", "Склад замовлення", "Сума", "Кур'єр", "Час прийняття", "Час доставки", "Статус");
 
             for (int i = 0; i < count; i++)
             {
@@ -487,33 +418,20 @@ namespace dostavka
         }
 
         static void ImportCsv(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            ref int count,
-            ref int nextId,
-            int capacity,
-            int[] statusDictIds,
-            int statusDictCount,
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds,
+            ref int count, ref int nextId, int capacity, int[] statusDictIds, int statusDictCount,
             ref bool hasUnsavedChanges)
         {
             Console.WriteLine("Оберіть режим імпорту:");
             Console.WriteLine("1 - додати до існуючих записів");
             Console.WriteLine("2 - замінити існуючі записи");
-            int mode = ReadInt("Ваш вибір (1-2): ", 1, 2);
-            bool appendMode = (mode == 1);
+            bool appendMode = (ReadInt("Ваш вибір (1-2): ", 1, 2) == 1);
             Console.WriteLine();
 
             if (!appendMode && count > 0)
             {
-                bool confirmed = ReadYesNo($"У сховищі вже є {count} записів. Замінити їх даними з CSV? (так/ні): ");
-                if (!confirmed)
+                if (!ReadYesNo($"У сховищі вже є {count} записів. Замінити їх даними з CSV? (так/ні): "))
                 {
                     Console.WriteLine("Імпорт скасовано.");
                     return;
@@ -556,7 +474,6 @@ namespace dostavka
             }
 
             int maxCanAccept = appendMode ? (capacity - count) : capacity;
-
             int[] tempIds = new int[capacity];
             string[] tempClients = new string[capacity];
             string[] tempAddresses = new string[capacity];
@@ -577,17 +494,15 @@ namespace dostavka
 
             for (int i = 0; i < lines.Length; i++)
             {
-                if (lines[i].Trim().Length == 0)
-                {
-                    continue;
-                }
+                if (lines[i].Trim().Length == 0) continue;
 
                 string[] parts = SplitCsvLine(lines[i], Separator[0], out bool hasUnclosedQuote);
 
                 if (!headerChecked)
                 {
                     headerChecked = true;
-                    if (!hasUnclosedQuote && parts.Length > 0 && !int.TryParse(parts[0].Trim(), out _))
+                    int headerTestId;
+                    if (!hasUnclosedQuote && parts.Length > 0 && !int.TryParse(parts[0].Trim(), out headerTestId))
                     {
                         continue;
                     }
@@ -595,119 +510,51 @@ namespace dostavka
 
                 readCount++;
                 int lineNumber = i + 1;
+                string err = "";
 
-                if (hasUnclosedQuote)
+                if (hasUnclosedQuote) err = "незакриті лапки";
+                else if (parts.Length != 9) err = $"полів {parts.Length} замість 9";
+
+                int id = 0;
+                double sum = 0;
+                int statusId = 0;
+                string client = "";
+                string address = "";
+                string content = "";
+                string courier = "";
+                string acceptedTime = "";
+                string deliveryTime = "";
+
+                if (err.Length == 0)
                 {
-                    errors[errorCount] = $"рядок {lineNumber}: незакриті лапки";
-                    errorCount++;
-                    continue;
+                    string idText = parts[0].Trim();
+                    string sumText = parts[4].Trim();
+                    string statusText = parts[8].Trim();
+                    client = Normalize(parts[1]);
+                    address = Normalize(parts[2]);
+                    content = Normalize(parts[3]);
+                    courier = Normalize(parts[5]);
+                    acceptedTime = Normalize(parts[6]);
+                    deliveryTime = Normalize(parts[7]);
+
+                    if (!int.TryParse(idText, out id)) err = $"«{idText}» не є числом";
+                    else if (id <= 0) err = "номер замовлення має бути додатним";
+                    else if (FindIntIndex(tempIds, acceptedCount, id) != -1 || (appendMode && FindIntIndex(ids, count, id) != -1)) err = $"дубльований номер замовлення {id}";
+                    else if (client.Length == 0) err = "порожнє поле клієнта";
+                    else if (address.Length == 0) err = "порожня адреса доставки";
+                    else if (content.Length == 0) err = "порожній склад замовлення";
+                    else if (!double.TryParse(sumText, NumberStyles.Float, CultureInfo.InvariantCulture, out sum)) err = $"сума «{sumText}» не є числом";
+                    else if (sum <= 0) err = "сума має бути більшою за 0";
+                    else if (courier.Length == 0) err = "порожнє поле кур'єра";
+                    else if (!TryParseTime(acceptedTime, true, out acceptedTime)) err = $"час прийняття «{Normalize(parts[6])}» не є коректним (ГГ:ХХ)";
+                    else if (!TryParseTime(deliveryTime, true, out deliveryTime)) err = $"час доставки «{Normalize(parts[7])}» не є коректним (ГГ:ХХ)";
+                    else if (!int.TryParse(statusText, out statusId)) err = $"код статусу «{statusText}» не є числом";
+                    else if (FindIntIndex(statusDictIds, statusDictCount, statusId) == -1) err = $"статус із кодом {statusId} не знайдено в довіднику";
                 }
 
-                if (parts.Length != 9)
+                if (err.Length > 0)
                 {
-                    errors[errorCount] = $"рядок {lineNumber}: полів {parts.Length} замість 9";
-                    errorCount++;
-                    continue;
-                }
-
-                string idText = parts[0].Trim();
-                if (!int.TryParse(idText, out int id))
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: «{idText}» не є числом";
-                    errorCount++;
-                    continue;
-                }
-
-                if (id <= 0)
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: номер замовлення має бути додатним";
-                    errorCount++;
-                    continue;
-                }
-
-                bool duplicateInTemp = FindIndexById(tempIds, acceptedCount, id) != -1;
-                bool duplicateInStorage = appendMode && FindIndexById(ids, count, id) != -1;
-                if (duplicateInTemp || duplicateInStorage)
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: дубльований номер замовлення {id}";
-                    errorCount++;
-                    continue;
-                }
-
-                string client = Normalize(parts[1]);
-                if (client.Length == 0)
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: порожнє поле клієнта";
-                    errorCount++;
-                    continue;
-                }
-
-                string address = Normalize(parts[2]);
-                if (address.Length == 0)
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: порожня адреса доставки";
-                    errorCount++;
-                    continue;
-                }
-
-                string content = Normalize(parts[3]);
-                if (content.Length == 0)
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: порожній склад замовлення";
-                    errorCount++;
-                    continue;
-                }
-
-                string sumText = parts[4].Trim();
-                if (!double.TryParse(sumText, NumberStyles.Float, CultureInfo.InvariantCulture, out double sum))
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: сума «{sumText}» не є числом";
-                    errorCount++;
-                    continue;
-                }
-
-                if (sum <= 0)
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: сума має бути більшою за 0";
-                    errorCount++;
-                    continue;
-                }
-
-                string courier = Normalize(parts[5]);
-                if (courier.Length == 0)
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: порожнє поле кур'єра";
-                    errorCount++;
-                    continue;
-                }
-
-                string acceptedTime = Normalize(parts[6]);
-                if (!IsValidCsvTime(acceptedTime))
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: час прийняття «{acceptedTime}» не є коректним (ГГ:ХХ)";
-                    errorCount++;
-                    continue;
-                }
-
-                string deliveryTime = Normalize(parts[7]);
-                if (!IsValidCsvTime(deliveryTime))
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: час доставки «{deliveryTime}» не є коректним (ГГ:ХХ)";
-                    errorCount++;
-                    continue;
-                }
-
-                string statusText = parts[8].Trim();
-                if (!int.TryParse(statusText, out int statusId))
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: код статусу «{statusText}» не є числом";
-                    errorCount++;
-                    continue;
-                }
-
-                if (FindStatusIndexById(statusDictIds, statusDictCount, statusId) == -1)
-                {
-                    errors[errorCount] = $"рядок {lineNumber}: статус із кодом {statusId} не знайдено в довіднику";
+                    errors[errorCount] = $"рядок {lineNumber}: {err}";
                     errorCount++;
                     continue;
                 }
@@ -728,56 +575,36 @@ namespace dostavka
                 tempDelivered[acceptedCount] = deliveryTime;
                 tempStatuses[acceptedCount] = statusId;
 
-                if (id > maxId)
-                {
-                    maxId = id;
-                }
-
+                if (id > maxId) maxId = id;
                 acceptedCount++;
             }
 
             if (acceptedCount > 0)
             {
+                int startIndex = appendMode ? count : 0;
+                for (int i = 0; i < acceptedCount; i++)
+                {
+                    ids[startIndex + i] = tempIds[i];
+                    clients[startIndex + i] = tempClients[i];
+                    addresses[startIndex + i] = tempAddresses[i];
+                    orderContents[startIndex + i] = tempContents[i];
+                    sums[startIndex + i] = tempSums[i];
+                    couriers[startIndex + i] = tempCouriers[i];
+                    acceptedTimes[startIndex + i] = tempAccepted[i];
+                    deliveryTimes[startIndex + i] = tempDelivered[i];
+                    statusIds[startIndex + i] = tempStatuses[i];
+                }
+
                 if (appendMode)
                 {
-                    for (int i = 0; i < acceptedCount; i++)
-                    {
-                        ids[count + i] = tempIds[i];
-                        clients[count + i] = tempClients[i];
-                        addresses[count + i] = tempAddresses[i];
-                        orderContents[count + i] = tempContents[i];
-                        sums[count + i] = tempSums[i];
-                        couriers[count + i] = tempCouriers[i];
-                        acceptedTimes[count + i] = tempAccepted[i];
-                        deliveryTimes[count + i] = tempDelivered[i];
-                        statusIds[count + i] = tempStatuses[i];
-                    }
-
                     count += acceptedCount;
-                    if (maxId >= nextId)
-                    {
-                        nextId = maxId + 1;
-                    }
+                    if (maxId >= nextId) nextId = maxId + 1;
                 }
                 else
                 {
-                    for (int i = 0; i < acceptedCount; i++)
-                    {
-                        ids[i] = tempIds[i];
-                        clients[i] = tempClients[i];
-                        addresses[i] = tempAddresses[i];
-                        orderContents[i] = tempContents[i];
-                        sums[i] = tempSums[i];
-                        couriers[i] = tempCouriers[i];
-                        acceptedTimes[i] = tempAccepted[i];
-                        deliveryTimes[i] = tempDelivered[i];
-                        statusIds[i] = tempStatuses[i];
-                    }
-
                     count = acceptedCount;
                     nextId = maxId + 1;
                 }
-
                 hasUnsavedChanges = true;
             }
 
@@ -786,21 +613,9 @@ namespace dostavka
             Console.WriteLine($"Прочитано рядків: {readCount}");
             Console.WriteLine($"Прийнято: {acceptedCount}");
             Console.WriteLine($"Відкинуто через помилки: {errorCount}");
-
-            if (overflowCount > 0)
-            {
-                Console.WriteLine($"Не вмістилося через переповнення сховища (місткість {capacity}): {overflowCount}");
-            }
-
-            for (int i = 0; i < errorCount; i++)
-            {
-                Console.WriteLine($"  {errors[i]}");
-            }
-
-            if (!appendMode && acceptedCount == 0)
-            {
-                Console.WriteLine("Жодного коректного запису не знайдено — попередні дані залишено без змін.");
-            }
+            if (overflowCount > 0) Console.WriteLine($"Не вмістилося через переповнення сховища (місткість {capacity}): {overflowCount}");
+            for (int i = 0; i < errorCount; i++) Console.WriteLine($"  {errors[i]}");
+            if (!appendMode && acceptedCount == 0) Console.WriteLine("Жодного коректного запису не знайдено — попередні дані залишено без змін.");
         }
 
         static bool ReadYesNo(string prompt)
@@ -809,55 +624,21 @@ namespace dostavka
             {
                 Console.Write(prompt);
                 string answer = Normalize(Console.ReadLine()).ToLower();
-
-                if (answer == "так")
-                {
-                    return true;
-                }
-
-                if (answer == "ні")
-                {
-                    return false;
-                }
-
+                if (answer == "так") return true;
+                if (answer == "ні") return false;
                 Console.WriteLine("Помилка: введіть «так» або «ні».");
             }
         }
 
         static bool ConfirmExit(
             ref bool hasUnsavedChanges,
-            int[] userIds,
-            string[] logins,
-            int[] passwordHashes,
-            string[] fullNames,
-            string[] roles,
-            bool[] userActive,
-            int userCount,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            int statusDictCount,
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count)
+            int[] userIds, string[] logins, int[] passwordHashes, string[] fullNames, string[] roles, bool[] userActive, int userCount,
+            int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount,
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count)
         {
-            if (!hasUnsavedChanges)
-            {
-                return true;
-            }
-
-            bool shouldSave = ReadYesNo("Є незбережені зміни. Зберегти дані перед виходом? (так/ні): ");
-            if (!shouldSave)
-            {
-                return true;
-            }
+            if (!hasUnsavedChanges) return true;
+            if (!ReadYesNo("Є незбережені зміни. Зберегти дані перед виходом? (так/ні): ")) return true;
 
             bool allSaved = SaveAllData(
                 userIds, logins, passwordHashes, fullNames, roles, userActive, userCount,
@@ -869,153 +650,39 @@ namespace dostavka
                 hasUnsavedChanges = false;
                 return true;
             }
-
             return ReadYesNo("Не всі файли вдалося зберегти. Усе одно вийти без збереження? (так/ні): ");
         }
 
-        static bool IsValidTimeFormat(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return false;
-            }
-
-            string[] parts = value.Split(':');
-            if (parts.Length != 2)
-            {
-                return false;
-            }
-
-            if (!int.TryParse(parts[0], out int hours) || !int.TryParse(parts[1], out int minutes))
-            {
-                return false;
-            }
-
-            return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
-        }
-
-        static string UserToLine(
-            int userId,
-            string login,
-            int passwordHash,
-            string fullName,
-            string role,
-            bool isActive)
-        {
-            return userId + ";"
-                + login + ";"
-                + passwordHash + ";"
-                + fullName + ";"
-                + role + ";"
-                + isActive;
-        }
-
-        static string CategoryToLine(int id, string name, bool isActive)
-        {
-            return id + ";" + name + ";" + isActive;
-        }
-
-        static string RecordToLine(
-            int id,
-            string client,
-            string address,
-            string content,
-            double sum,
-            string courier,
-            string acceptedTime,
-            string deliveryTime,
-            int statusId)
-        {
-            return id + ";"
-                + Escape(client) + ";"
-                + Escape(address) + ";"
-                + Escape(content) + ";"
-                + sum.ToString(CultureInfo.InvariantCulture) + ";"
-                + Escape(courier) + ";"
-                + Escape(acceptedTime) + ";"
-                + Escape(deliveryTime) + ";"
-                + statusId;
-        }
-
         static bool SaveAllData(
-            int[] userIds,
-            string[] logins,
-            int[] passwordHashes,
-            string[] fullNames,
-            string[] roles,
-            bool[] userActive,
-            int userCount,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            int statusDictCount,
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count)
+            int[] userIds, string[] logins, int[] passwordHashes, string[] fullNames, string[] roles, bool[] userActive, int userCount,
+            int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount,
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count)
         {
             bool usersSaved = SaveUsers(userIds, logins, passwordHashes, fullNames, roles, userActive, userCount);
             bool categoriesSaved = SaveCategories(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
             bool recordsSaved = SaveRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
-
             return usersSaved && categoriesSaved && recordsSaved;
         }
 
         static void LoadAllData(
-            int[] userIds,
-            string[] logins,
-            int[] passwordHashes,
-            string[] fullNames,
-            string[] roles,
-            bool[] userActive,
-            ref int userCount,
-            ref int nextUserId,
-            int userCapacity,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            ref int statusDictCount,
-            ref int nextStatusDictId,
-            int statusCapacity,
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            ref int count,
-            ref int nextId,
-            int capacity)
+            int[] userIds, string[] logins, int[] passwordHashes, string[] fullNames, string[] roles, bool[] userActive, ref int userCount, ref int nextUserId, int userCapacity,
+            int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, ref int statusDictCount, ref int nextStatusDictId, int statusCapacity,
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, ref int count, ref int nextId, int capacity)
         {
             LoadUsers(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, userCapacity);
             LoadCategories(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, statusCapacity);
             LoadRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, capacity, statusDictIds, statusDictCount);
         }
 
-        static bool SaveUsers(
-            int[] userIds,
-            string[] logins,
-            int[] passwordHashes,
-            string[] fullNames,
-            string[] roles,
-            bool[] userActive,
-            int userCount)
+        static bool SaveUsers(int[] userIds, string[] logins, int[] passwordHashes, string[] fullNames, string[] roles, bool[] userActive, int userCount)
         {
             string path = PathTo("users.txt");
             string[] lines = new string[userCount];
-
             for (int i = 0; i < userCount; i++)
             {
-                lines[i] = UserToLine(userIds[i], logins[i], passwordHashes[i], fullNames[i], roles[i], userActive[i]);
+                lines[i] = userIds[i] + ";" + logins[i] + ";" + passwordHashes[i] + ";" + fullNames[i] + ";" + roles[i] + ";" + userActive[i];
             }
 
             try
@@ -1031,19 +698,9 @@ namespace dostavka
             }
         }
 
-        static void LoadUsers(
-            int[] userIds,
-            string[] logins,
-            int[] passwordHashes,
-            string[] fullNames,
-            string[] roles,
-            bool[] userActive,
-            ref int userCount,
-            ref int nextUserId,
-            int userCapacity)
+        static void LoadUsers(int[] userIds, string[] logins, int[] passwordHashes, string[] fullNames, string[] roles, bool[] userActive, ref int userCount, ref int nextUserId, int userCapacity)
         {
             string path = PathTo("users.txt");
-
             if (!File.Exists(path))
             {
                 Console.WriteLine("Файл користувачів не знайдено, починаємо з початкового списку користувачів.");
@@ -1068,23 +725,11 @@ namespace dostavka
 
             for (int i = 0; i < lines.Length; i++)
             {
-                if (lines[i].Trim().Length == 0)
-                {
-                    continue;
-                }
-
-                if (userCount == userCapacity)
-                {
-                    overflow = true;
-                    break;
-                }
+                if (lines[i].Trim().Length == 0) continue;
+                if (userCount == userCapacity) { overflow = true; break; }
 
                 string[] parts = lines[i].Split(';');
-                if (parts.Length != 6)
-                {
-                    skipped++;
-                    continue;
-                }
+                if (parts.Length != 6) { skipped++; continue; }
 
                 bool okId = int.TryParse(parts[0].Trim(), out int id) && id > 0;
                 string login = Normalize(parts[1]);
@@ -1092,23 +737,15 @@ namespace dostavka
                 string fullName = Normalize(parts[3]);
                 string role = Normalize(parts[4]);
                 bool okActive = bool.TryParse(parts[5].Trim(), out bool active);
-
                 bool okRole = (role == "адміністратор" || role == "користувач");
 
-                if (!okId
-                    || login.Length < 3
-                    || login.Contains(" ")
-                    || !okHash
-                    || fullName.Length == 0
-                    || !okRole
-                    || !okActive)
+                if (!okId || login.Length < 3 || login.Contains(" ") || !okHash || fullName.Length == 0 || !okRole || !okActive)
                 {
                     skipped++;
                     continue;
                 }
 
-                if (FindUserIndexById(userIds, userCount, id) != -1
-                    || FindUserIndexByLogin(logins, userCount, login) != -1)
+                if (FindIntIndex(userIds, userCount, id) != -1 || FindTextIndex(logins, userCount, login) != -1)
                 {
                     skipped++;
                     continue;
@@ -1120,41 +757,23 @@ namespace dostavka
                 fullNames[userCount] = fullName;
                 roles[userCount] = role;
                 userActive[userCount] = active;
-
-                if (id > maxId)
-                {
-                    maxId = id;
-                }
-
+                if (id > maxId) maxId = id;
                 userCount++;
             }
 
             nextUserId = maxId + 1;
             Console.WriteLine($"Завантажено користувачів: {userCount}.");
-
-            if (skipped > 0)
-            {
-                Console.WriteLine($"Пропущено пошкоджених рядків у users.txt: {skipped}.");
-            }
-
-            if (overflow)
-            {
-                Console.WriteLine($"Увага: досягнуто максимальної місткості користувачів ({userCapacity}), решту рядків не завантажено.");
-            }
+            if (skipped > 0) Console.WriteLine($"Пропущено пошкоджених рядків у users.txt: {skipped}.");
+            if (overflow) Console.WriteLine($"Увага: досягнуто максимальної місткості користувачів ({userCapacity}), решту рядків не завантажено.");
         }
 
-        static bool SaveCategories(
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            int statusDictCount)
+        static bool SaveCategories(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount)
         {
             string path = PathTo("categories.txt");
             string[] lines = new string[statusDictCount];
-
             for (int i = 0; i < statusDictCount; i++)
             {
-                lines[i] = CategoryToLine(statusDictIds[i], statusDictNames[i], statusDictActive[i]);
+                lines[i] = statusDictIds[i] + ";" + statusDictNames[i] + ";" + statusDictActive[i];
             }
 
             try
@@ -1170,16 +789,9 @@ namespace dostavka
             }
         }
 
-        static void LoadCategories(
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            ref int statusDictCount,
-            ref int nextStatusDictId,
-            int statusCapacity)
+        static void LoadCategories(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, ref int statusDictCount, ref int nextStatusDictId, int statusCapacity)
         {
             string path = PathTo("categories.txt");
-
             if (!File.Exists(path))
             {
                 Console.WriteLine("Файл довідника статусів не знайдено, починаємо з порожнього довідника.");
@@ -1204,94 +816,43 @@ namespace dostavka
 
             for (int i = 0; i < lines.Length; i++)
             {
-                if (lines[i].Trim().Length == 0)
-                {
-                    continue;
-                }
-
-                if (statusDictCount == statusCapacity)
-                {
-                    overflow = true;
-                    break;
-                }
+                if (lines[i].Trim().Length == 0) continue;
+                if (statusDictCount == statusCapacity) { overflow = true; break; }
 
                 string[] parts = lines[i].Split(';');
-                if (parts.Length != 3)
-                {
-                    skipped++;
-                    continue;
-                }
+                if (parts.Length != 3) { skipped++; continue; }
 
                 bool okId = int.TryParse(parts[0].Trim(), out int id) && id > 0;
                 string name = Normalize(parts[1]);
                 bool okActive = bool.TryParse(parts[2].Trim(), out bool active);
 
-                if (!okId || name.Length < 2 || !okActive)
-                {
-                    skipped++;
-                    continue;
-                }
-
-                if (FindStatusIndexById(statusDictIds, statusDictCount, id) != -1
-                    || FindStatusIndexByName(statusDictNames, statusDictCount, name) != -1)
-                {
-                    skipped++;
-                    continue;
-                }
+                if (!okId || name.Length < 2 || !okActive) { skipped++; continue; }
+                if (FindIntIndex(statusDictIds, statusDictCount, id) != -1 || FindTextIndex(statusDictNames, statusDictCount, name) != -1) { skipped++; continue; }
 
                 statusDictIds[statusDictCount] = id;
                 statusDictNames[statusDictCount] = name;
                 statusDictActive[statusDictCount] = active;
-
-                if (id > maxId)
-                {
-                    maxId = id;
-                }
-
+                if (id > maxId) maxId = id;
                 statusDictCount++;
             }
 
             nextStatusDictId = maxId + 1;
             Console.WriteLine($"Завантажено статусів довідника: {statusDictCount}.");
-
-            if (skipped > 0)
-            {
-                Console.WriteLine($"Пропущено пошкоджених рядків у categories.txt: {skipped}.");
-            }
-
-            if (overflow)
-            {
-                Console.WriteLine($"Увага: досягнуто максимальної місткості довідника ({statusCapacity}), решту рядків не завантажено.");
-            }
+            if (skipped > 0) Console.WriteLine($"Пропущено пошкоджених рядків у categories.txt: {skipped}.");
+            if (overflow) Console.WriteLine($"Увага: досягнуто максимальної місткості довідника ({statusCapacity}), решту рядків не завантажено.");
         }
 
         static bool SaveRecords(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count)
         {
             string path = PathTo("records.txt");
             string[] lines = new string[count];
-
             for (int i = 0; i < count; i++)
             {
-                lines[i] = RecordToLine(
-                    ids[i],
-                    clients[i],
-                    addresses[i],
-                    orderContents[i],
-                    sums[i],
-                    couriers[i],
-                    acceptedTimes[i],
-                    deliveryTimes[i],
-                    statusIds[i]);
+                lines[i] = ids[i] + ";" + Escape(clients[i]) + ";" + Escape(addresses[i]) + ";" + Escape(orderContents[i]) + ";"
+                    + sums[i].ToString(CultureInfo.InvariantCulture) + ";" + Escape(couriers[i]) + ";"
+                    + Escape(acceptedTimes[i]) + ";" + Escape(deliveryTimes[i]) + ";" + statusIds[i];
             }
 
             try
@@ -1308,23 +869,11 @@ namespace dostavka
         }
 
         static void LoadRecords(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            ref int count,
-            ref int nextId,
-            int capacity,
-            int[] statusDictIds,
-            int statusDictCount)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds,
+            ref int count, ref int nextId, int capacity, int[] statusDictIds, int statusDictCount)
         {
             string path = PathTo("records.txt");
-
             if (!File.Exists(path))
             {
                 Console.WriteLine("Файл даних замовлень не знайдено, починаємо з порожнього сховища.");
@@ -1349,23 +898,11 @@ namespace dostavka
 
             for (int i = 0; i < lines.Length; i++)
             {
-                if (lines[i].Trim().Length == 0)
-                {
-                    continue;
-                }
-
-                if (count == capacity)
-                {
-                    overflow = true;
-                    break;
-                }
+                if (lines[i].Trim().Length == 0) continue;
+                if (count == capacity) { overflow = true; break; }
 
                 string[] parts = SplitCsvLine(lines[i], ';', out bool hasUnclosedQuote);
-                if (hasUnclosedQuote || parts.Length != 9)
-                {
-                    skipped++;
-                    continue;
-                }
+                if (hasUnclosedQuote || parts.Length != 9) { skipped++; continue; }
 
                 bool okId = int.TryParse(parts[0].Trim(), out int id) && id > 0;
                 string client = Normalize(parts[1]);
@@ -1373,30 +910,17 @@ namespace dostavka
                 string content = Normalize(parts[3]);
                 bool okSum = double.TryParse(parts[4].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double sum) && sum > 0;
                 string courier = Normalize(parts[5]);
-                string acceptedTime = Normalize(parts[6]);
-                string deliveryTime = Normalize(parts[7]);
-                bool okStatusId = int.TryParse(parts[8].Trim(), out int statusId) && statusId > 0;
-                bool statusExists = okStatusId && FindStatusIndexById(statusDictIds, statusDictCount, statusId) != -1;
+                bool okAccepted = TryParseTime(Normalize(parts[6]), false, out string acceptedTime);
+                bool okDelivery = TryParseTime(Normalize(parts[7]), false, out string deliveryTime);
+                bool okStatus = int.TryParse(parts[8].Trim(), out int statusId) && statusId > 0 && FindIntIndex(statusDictIds, statusDictCount, statusId) != -1;
 
-                if (!okId
-                    || client.Length == 0
-                    || address.Length == 0
-                    || content.Length == 0
-                    || !okSum
-                    || courier.Length == 0
-                    || !IsValidTimeFormat(acceptedTime)
-                    || !IsValidTimeFormat(deliveryTime)
-                    || !statusExists)
+                if (!okId || client.Length == 0 || address.Length == 0 || content.Length == 0 || !okSum || courier.Length == 0 || !okAccepted || !okDelivery || !okStatus)
                 {
                     skipped++;
                     continue;
                 }
 
-                if (FindIndexById(ids, count, id) != -1)
-                {
-                    skipped++;
-                    continue;
-                }
+                if (FindIntIndex(ids, count, id) != -1) { skipped++; continue; }
 
                 ids[count] = id;
                 clients[count] = client;
@@ -1407,61 +931,31 @@ namespace dostavka
                 acceptedTimes[count] = acceptedTime;
                 deliveryTimes[count] = deliveryTime;
                 statusIds[count] = statusId;
-
-                if (id > maxId)
-                {
-                    maxId = id;
-                }
-
+                if (id > maxId) maxId = id;
                 count++;
             }
 
             nextId = maxId + 1;
             Console.WriteLine($"Завантажено замовлень: {count}.");
-
-            if (skipped > 0)
-            {
-                Console.WriteLine($"Пропущено пошкоджених рядків у records.txt: {skipped}.");
-            }
-
-            if (overflow)
-            {
-                Console.WriteLine($"Увага: досягнуто максимальної місткості сховища ({capacity}), решту рядків не завантажено.");
-            }
+            if (skipped > 0) Console.WriteLine($"Пропущено пошкоджених рядків у records.txt: {skipped}.");
+            if (overflow) Console.WriteLine($"Увага: досягнуто максимальної місткості сховища ({capacity}), решту рядків не завантажено.");
         }
 
-        static int FindUserIndexById(int[] userIds, int userCount, int id)
+        static int FindIntIndex(int[] arr, int count, int target)
         {
-            for (int i = 0; i < userCount; i++)
+            for (int i = 0; i < count; i++)
             {
-                if (userIds[i] == id)
-                {
-                    return i;
-                }
+                if (arr[i] == target) return i;
             }
             return -1;
         }
 
-        static int FindUserIndexByLogin(string[] logins, int userCount, string login)
+        static int FindTextIndex(string[] arr, int count, string target)
         {
-            for (int i = 0; i < userCount; i++)
+            string targetLower = target.ToLower();
+            for (int i = 0; i < count; i++)
             {
-                if (logins[i].ToLower() == login.ToLower())
-                {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        static int FindStatusIndexByName(string[] statusDictNames, int statusDictCount, string name)
-        {
-            for (int i = 0; i < statusDictCount; i++)
-            {
-                if (statusDictNames[i].ToLower() == name.ToLower())
-                {
-                    return i;
-                }
+                if (arr[i].ToLower() == targetLower) return i;
             }
             return -1;
         }
@@ -1484,10 +978,7 @@ namespace dostavka
         static void ShowAuthMenu(bool hasUnsavedChanges)
         {
             Console.WriteLine("=== Доставка їжі: вхід у систему ===");
-            if (hasUnsavedChanges)
-            {
-                Console.WriteLine("Увага: є незбережені зміни.");
-            }
+            if (hasUnsavedChanges) Console.WriteLine("Увага: є незбережені зміни.");
             Console.WriteLine("1 - увійти");
             Console.WriteLine("2 - зареєструватися");
             Console.WriteLine("0 - вихід");
@@ -1500,37 +991,26 @@ namespace dostavka
             string unsavedMark = hasUnsavedChanges ? " [є незбережені зміни]" : "";
             Console.WriteLine($"Користувач: {login} ({role}){unsavedMark}");
             Console.WriteLine("1 - показати всі замовлення");
-
-            if (IsAdmin(role))
-            {
-                Console.WriteLine("2 - додати замовлення");
-            }
-
+            if (IsAdmin(role)) Console.WriteLine("2 - додати замовлення");
             Console.WriteLine("3 - знайти за умовою");
-
             if (IsAdmin(role))
             {
                 Console.WriteLine("4 - змінити замовлення");
                 Console.WriteLine("5 - видалити замовлення");
             }
-
             Console.WriteLine("6 - зведена таблиця");
-
             if (IsAdmin(role))
             {
                 Console.WriteLine("7 - зберегти у файл");
                 Console.WriteLine("8 - завантажити з файлу");
                 Console.WriteLine("9 - експорт та імпорт CSV");
             }
-
             Console.WriteLine("10 - підсумки");
-
             if (IsAdmin(role))
             {
                 Console.WriteLine("11 - довідник статусів");
                 Console.WriteLine("12 - заповнити тестовими записами");
             }
-
             Console.WriteLine("13 - довідка про програму");
             Console.WriteLine("14 - дослід кодів символів та UTF-8");
             Console.WriteLine("15 - змінити пароль");
@@ -1546,16 +1026,7 @@ namespace dostavka
             Console.Clear();
         }
 
-        static void EnsureDefaultAdmin(
-            int[] userIds,
-            string[] logins,
-            int[] passwordHashes,
-            string[] fullNames,
-            string[] roles,
-            bool[] userActive,
-            ref int userCount,
-            ref int nextUserId,
-            int userCapacity)
+        static void EnsureDefaultAdmin(int[] userIds, string[] logins, int[] passwordHashes, string[] fullNames, string[] roles, bool[] userActive, ref int userCount, ref int nextUserId, int userCapacity)
         {
             if (userCount == 0 && userCapacity > 0)
             {
@@ -1565,24 +1036,13 @@ namespace dostavka
                 fullNames[0] = "Адміністратор Системи";
                 roles[0] = "адміністратор";
                 userActive[0] = true;
-
                 userCount = 1;
                 nextUserId++;
-
                 Console.WriteLine("Створено початкового адміністратора (логін: admin, пароль: admin123).");
             }
         }
 
-        static bool RegisterUser(
-            int[] userIds,
-            string[] logins,
-            int[] passwordHashes,
-            string[] fullNames,
-            string[] roles,
-            bool[] userActive,
-            ref int userCount,
-            ref int nextUserId,
-            int userCapacity)
+        static bool RegisterUser(int[] userIds, string[] logins, int[] passwordHashes, string[] fullNames, string[] roles, bool[] userActive, ref int userCount, ref int nextUserId, int userCapacity)
         {
             if (userCount == userCapacity)
             {
@@ -1591,8 +1051,7 @@ namespace dostavka
             }
 
             string login = ReadLogin("Логін (3-20 символів, без пробілів): ", 3, 20);
-
-            if (FindUserIndexByLogin(logins, userCount, login) != -1)
+            if (FindTextIndex(logins, userCount, login) != -1)
             {
                 Console.WriteLine("Помилка: такий логін уже зайнятий.");
                 return false;
@@ -1605,7 +1064,7 @@ namespace dostavka
                 return false;
             }
 
-            string fullName = ReadNameText("Прізвище та ім'я: ", 2, 40);
+            string fullName = ReadTextField("Прізвище та ім'я: ", 2, 40, 1, false, "");
 
             userIds[userCount] = nextUserId;
             logins[userCount] = login;
@@ -1613,7 +1072,6 @@ namespace dostavka
             fullNames[userCount] = fullName;
             roles[userCount] = "користувач";
             userActive[userCount] = true;
-
             userCount++;
             nextUserId++;
 
@@ -1621,24 +1079,16 @@ namespace dostavka
             return true;
         }
 
-        static int LoginUser(
-            string[] logins,
-            int[] passwordHashes,
-            bool[] userActive,
-            int userCount)
+        static int LoginUser(string[] logins, int[] passwordHashes, bool[] userActive, int userCount)
         {
-            string login = ReadText("Логін: ", 1, 20);
+            string login = ReadTextField("Логін: ", 1, 20, 0, false, "");
             string password = ReadPassword("Пароль: ");
             int hash = PasswordHash(password);
 
-            for (int i = 0; i < userCount; i++)
+            int index = FindTextIndex(logins, userCount, login);
+            if (index >= 0 && passwordHashes[index] == hash && userActive[index])
             {
-                if (logins[i].ToLower() == login.ToLower()
-                    && passwordHashes[i] == hash
-                    && userActive[i])
-                {
-                    return i;
-                }
+                return index;
             }
 
             Console.WriteLine("Неправильний логін або пароль.");
@@ -1679,13 +1129,11 @@ namespace dostavka
             {
                 Console.Write(prompt);
                 string value = Normalize(Console.ReadLine());
-
                 if (value.Length < minLength || value.Length > maxLength)
                 {
                     Console.WriteLine($"Помилка: довжина логіна має бути від {minLength} до {maxLength} символів.");
                     continue;
                 }
-
                 if (value.Contains(" "))
                 {
                     Console.WriteLine("Помилка: логін не може містити пробілів.");
@@ -1702,13 +1150,11 @@ namespace dostavka
                         break;
                     }
                 }
-
                 if (!validChars)
                 {
                     Console.WriteLine("Помилка: логін може містити лише літери, цифри, крапку, дефіс або підкреслення.");
                     continue;
                 }
-
                 return value;
             }
         }
@@ -1716,10 +1162,7 @@ namespace dostavka
         static int PasswordHash(string password)
         {
             int hash = 7;
-            for (int i = 0; i < password.Length; i++)
-            {
-                hash = hash * 31 + (int)password[i];
-            }
+            for (int i = 0; i < password.Length; i++) hash = hash * 31 + (int)password[i];
             return hash;
         }
 
@@ -1731,13 +1174,11 @@ namespace dostavka
             while (true)
             {
                 ConsoleKeyInfo key = Console.ReadKey(true);
-
                 if (key.Key == ConsoleKey.Enter)
                 {
                     Console.WriteLine();
                     return password;
                 }
-
                 if (key.Key == ConsoleKey.Backspace)
                 {
                     if (password.Length > 0)
@@ -1747,11 +1188,7 @@ namespace dostavka
                     }
                     continue;
                 }
-
-                if (char.IsControl(key.KeyChar))
-                {
-                    continue;
-                }
+                if (char.IsControl(key.KeyChar)) continue;
 
                 password += key.KeyChar;
                 Console.Write("*");
@@ -1760,9 +1197,7 @@ namespace dostavka
 
         static void RunEncodingExperiment()
         {
-            Console.Write("Введіть рядок для дослідження кодів символів: ");
-            string text = Console.ReadLine() ?? "";
-
+            string text = ReadLineSafe("Введіть рядок для дослідження кодів символів: ");
             if (text.Length == 0)
             {
                 Console.WriteLine("Рядок порожній. Немає символів для аналізу.");
@@ -1774,12 +1209,10 @@ namespace dostavka
             Console.WriteLine(new string('-', 44));
 
             int codePointCount = 0;
-
             for (int i = 0; i < text.Length; i++)
             {
                 string symbolText;
                 int codePoint;
-
                 if (char.IsSurrogatePair(text, i))
                 {
                     codePoint = char.ConvertToUtf32(text, i);
@@ -1794,61 +1227,36 @@ namespace dostavka
 
                 int utf8Bytes = Encoding.UTF8.GetByteCount(symbolText);
                 string displaySymbol = symbolText == " " ? "[пробіл]" : symbolText;
-
                 Console.WriteLine($"{displaySymbol,-12} {codePoint,14} {utf8Bytes,16}");
                 codePointCount++;
             }
 
-            int totalBytes = Encoding.UTF8.GetByteCount(text);
-
             Console.WriteLine(new string('-', 44));
             Console.WriteLine($"Кількість символів (text.Length): {text.Length}");
             Console.WriteLine($"Кількість кодових позицій Unicode: {codePointCount}");
-            Console.WriteLine($"Підсумковий розмір у UTF-8 (байтів): {totalBytes}");
+            Console.WriteLine($"Підсумковий розмір у UTF-8 (байтів): {Encoding.UTF8.GetByteCount(text)}");
         }
 
         static string Normalize(string input)
         {
-            if (input == null)
-            {
-                return "";
-            }
-
+            if (input == null) return "";
             string result = input.Trim();
-            while (result.Contains("  "))
-            {
-                result = result.Replace("  ", " ");
-            }
-
+            while (result.Contains("  ")) result = result.Replace("  ", " ");
             return result;
         }
 
         static string Fit(string value, int width)
         {
-            if (value == null)
-            {
-                value = "";
-            }
-
-            if (width <= 1)
-            {
-                return value.Length > 0 ? "…" : "";
-            }
-
-            if (value.Length <= width)
-            {
-                return value.PadRight(width);
-            }
-
+            if (value == null) value = "";
+            if (width <= 1) return value.Length > 0 ? "…" : "";
+            if (value.Length <= width) return value.PadRight(width);
             return value.Substring(0, width - 1) + "…";
         }
 
-        static bool LooksLikeName(string value)
+        static bool IsValidFieldChars(string value, int fieldKind)
         {
-            if (string.IsNullOrEmpty(value))
-            {
-                return false;
-            }
+            if (string.IsNullOrEmpty(value)) return false;
+            if (fieldKind == 0) return true;
 
             int letterCount = 0;
             for (int i = 0; i < value.Length; i++)
@@ -1858,76 +1266,29 @@ namespace dostavka
                 {
                     letterCount++;
                 }
-                else if (c != ' ' && c != '-' && c != '\'' && c != '’')
+                else if (fieldKind == 1)
                 {
-                    return false;
+                    if (c != ' ' && c != '-' && c != '\'' && c != '’') return false;
+                }
+                else if (fieldKind == 2)
+                {
+                    if (!char.IsDigit(c) && c != ' ' && c != '.' && c != ',' && c != '-' && c != '/' && c != '№' && c != '\'' && c != '’') return false;
+                }
+                else if (fieldKind == 3)
+                {
+                    if (!char.IsDigit(c) && c != ' ' && c != ',' && c != '.' && c != '-' && c != '(' && c != ')' && c != '+' && c != '/' && c != '\'' && c != '’' && c != '%' && c != ';' && c != '"') return false;
                 }
             }
-
-            return letterCount >= 2;
-        }
-
-        static bool LooksLikeAddress(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return false;
-            }
-
-            int letterCount = 0;
-            for (int i = 0; i < value.Length; i++)
-            {
-                char c = value[i];
-                if (char.IsLetter(c))
-                {
-                    letterCount++;
-                }
-                else if (!char.IsDigit(c) && c != ' ' && c != '.' && c != ',' && c != '-' && c != '/' && c != '№' && c != '\'' && c != '’')
-                {
-                    return false;
-                }
-            }
-
-            return letterCount >= 2;
-        }
-
-        static bool LooksLikeOrderContent(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return false;
-            }
-
-            int letterCount = 0;
-            for (int i = 0; i < value.Length; i++)
-            {
-                char c = value[i];
-                if (char.IsLetter(c))
-                {
-                    letterCount++;
-                }
-                else if (!char.IsDigit(c) && c != ' ' && c != ',' && c != '.' && c != '-' && c != '(' && c != ')' && c != '+' && c != '/' && c != '\'' && c != '’' && c != '%' && c != ';' && c != '"')
-                {
-                    return false;
-                }
-            }
-
             return letterCount >= 2;
         }
 
         static bool MatchesText(string source, string query, bool startsWithOnly)
         {
-            if (source == null || query == null)
-            {
-                return false;
-            }
-
-            if (startsWithOnly)
-            {
-                return source.StartsWith(query, StringComparison.OrdinalIgnoreCase);
-            }
-
-            return source.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            if (source == null || query == null) return false;
+            string sourceLower = source.ToLower();
+            string queryLower = query.ToLower();
+            if (startsWithOnly) return sourceLower.StartsWith(queryLower);
+            return sourceLower.Contains(queryLower);
         }
 
         static int ReadInt(string prompt, int min, int max)
@@ -1936,316 +1297,83 @@ namespace dostavka
             {
                 Console.Write(prompt);
                 string input = Normalize(Console.ReadLine());
-
                 if (!int.TryParse(input, out int value))
                 {
                     Console.WriteLine("Помилка: введіть ціле число.");
                     continue;
                 }
-
                 if (value < min || value > max)
                 {
                     Console.WriteLine($"Помилка: значення має бути в межах від {min} до {max}.");
                     continue;
                 }
-
                 return value;
             }
         }
 
-        static double ReadDouble(string prompt, double min, double max)
+        static double ReadDoubleField(string prompt, double min, double max, bool allowEmpty, double currentValue)
         {
             while (true)
             {
                 Console.Write(prompt);
                 string input = Normalize(Console.ReadLine());
+                if (allowEmpty && input.Length == 0) return currentValue;
 
                 if (!double.TryParse(input, out double value))
                 {
                     Console.WriteLine("Помилка: введіть дробове або ціле число.");
                     continue;
                 }
-
                 if (value < min || value > max)
                 {
                     Console.WriteLine($"Помилка: значення має бути в межах від {min:F2} до {max:F2}.");
                     continue;
                 }
-
                 return value;
             }
         }
 
-        static string ReadText(string prompt, int minLength, int maxLength)
+        static string ReadTextField(string prompt, int minLength, int maxLength, int fieldKind, bool allowEmpty, string currentValue)
         {
             while (true)
             {
                 Console.Write(prompt);
                 string value = Normalize(Console.ReadLine());
+                if (allowEmpty && value.Length == 0) return currentValue;
 
-                if (value.Length < minLength)
+                if (value.Length < minLength || value.Length > maxLength)
                 {
-                    Console.WriteLine($"Помилка: довжина має бути не менше {minLength} символів.");
+                    Console.WriteLine($"Помилка: довжина має бути від {minLength} до {maxLength} символів.");
                     continue;
                 }
-
-                if (value.Length > maxLength)
+                if (!IsValidFieldChars(value, fieldKind))
                 {
-                    Console.WriteLine($"Помилка: довжина має бути не більше {maxLength} символів.");
+                    if (fieldKind == 1) Console.WriteLine("Помилка: дозволені лише літери (щонайменше дві), пробіли, дефіси та апострофи.");
+                    else if (fieldKind == 2) Console.WriteLine("Помилка: адреса має містити щонайменше дві літери та лише дозволені символи.");
+                    else Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без заборонених символів.");
                     continue;
                 }
-
                 return value;
             }
         }
 
-        static string ReadNameText(string prompt, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                string value = ReadText(prompt, minLength, maxLength);
-                if (!LooksLikeName(value))
-                {
-                    Console.WriteLine("Помилка: дозволені лише літери (щонайменше дві), пробіли, дефіси та апострофи.");
-                    continue;
-                }
-
-                return value;
-            }
-        }
-
-        static string ReadAddressText(string prompt, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                string value = ReadText(prompt, minLength, maxLength);
-                if (!LooksLikeAddress(value))
-                {
-                    Console.WriteLine("Помилка: адреса має містити щонайменше дві літери та лише дозволені символи (літери, цифри, пробіл, . , - / № ').");
-                    continue;
-                }
-
-                return value;
-            }
-        }
-
-        static string ReadContentText(string prompt, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                string value = ReadText(prompt, minLength, maxLength);
-                if (!LooksLikeOrderContent(value))
-                {
-                    Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без заборонених символів.");
-                    continue;
-                }
-
-                return value;
-            }
-        }
-
-        static string ReadTime(string prompt)
+        static string ReadTimeField(string prompt, bool allowEmpty, string currentValue)
         {
             while (true)
             {
                 Console.Write(prompt);
                 string input = Normalize(Console.ReadLine());
+                if (allowEmpty && input.Length == 0) return currentValue;
 
-                if (input.Length == 0)
-                {
-                    Console.WriteLine("Помилка: введіть час у форматі ГГ:ХХ.");
-                    continue;
-                }
-
-                string[] parts = input.Split(':');
-                if (parts.Length != 2)
-                {
-                    Console.WriteLine("Помилка: використовуйте двокрапку, наприклад 14:30.");
-                    continue;
-                }
-
-                if (!int.TryParse(parts[0], out int hours) || !int.TryParse(parts[1], out int minutes))
-                {
-                    Console.WriteLine("Помилка: години та хвилини мають бути цілими числами.");
-                    continue;
-                }
-
-                if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
-                {
-                    Console.WriteLine("Помилка: години мають бути від 0 до 23, хвилини — від 0 до 59.");
-                    continue;
-                }
-
-                return $"{hours:D2}:{minutes:D2}";
+                if (TryParseTime(input, false, out string formatted)) return formatted;
+                Console.WriteLine("Помилка: введіть коректний час у форматі ГГ:ХХ (години 0-23, хвилини 0-59).");
             }
-        }
-
-        static string ReadOptionalNameText(string prompt, string currentValue, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string trimmed = Normalize(Console.ReadLine());
-
-                if (trimmed.Length == 0)
-                {
-                    return currentValue;
-                }
-
-                if (trimmed.Length < minLength || trimmed.Length > maxLength)
-                {
-                    Console.WriteLine($"Помилка: довжина має бути від {minLength} до {maxLength} символів.");
-                    continue;
-                }
-
-                if (!LooksLikeName(trimmed))
-                {
-                    Console.WriteLine("Помилка: дозволені лише літери (щонайменше дві), пробіли, дефіси та апострофи.");
-                    continue;
-                }
-
-                return trimmed;
-            }
-        }
-
-        static string ReadOptionalAddressText(string prompt, string currentValue, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string trimmed = Normalize(Console.ReadLine());
-
-                if (trimmed.Length == 0)
-                {
-                    return currentValue;
-                }
-
-                if (trimmed.Length < minLength || trimmed.Length > maxLength)
-                {
-                    Console.WriteLine($"Помилка: довжина має бути від {minLength} до {maxLength} символів.");
-                    continue;
-                }
-
-                if (!LooksLikeAddress(trimmed))
-                {
-                    Console.WriteLine("Помилка: адреса має містити щонайменше дві літери та лише дозволені символи.");
-                    continue;
-                }
-
-                return trimmed;
-            }
-        }
-
-        static string ReadOptionalContentText(string prompt, string currentValue, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string trimmed = Normalize(Console.ReadLine());
-
-                if (trimmed.Length == 0)
-                {
-                    return currentValue;
-                }
-
-                if (trimmed.Length < minLength || trimmed.Length > maxLength)
-                {
-                    Console.WriteLine($"Помилка: довжина має бути від {minLength} до {maxLength} символів.");
-                    continue;
-                }
-
-                if (!LooksLikeOrderContent(trimmed))
-                {
-                    Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без заборонених символів.");
-                    continue;
-                }
-
-                return trimmed;
-            }
-        }
-
-        static double ReadOptionalDouble(string prompt, double currentValue, double min, double max)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string trimmed = Normalize(Console.ReadLine());
-
-                if (trimmed.Length == 0)
-                {
-                    return currentValue;
-                }
-
-                if (!double.TryParse(trimmed, out double value))
-                {
-                    Console.WriteLine("Помилка: введіть дробове або ціле число.");
-                    continue;
-                }
-
-                if (value < min || value > max)
-                {
-                    Console.WriteLine($"Помилка: значення має бути в межах від {min:F2} до {max:F2}.");
-                    continue;
-                }
-
-                return value;
-            }
-        }
-
-        static string ReadOptionalTime(string prompt, string currentValue)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string trimmed = Normalize(Console.ReadLine());
-
-                if (trimmed.Length == 0)
-                {
-                    return currentValue;
-                }
-
-                string[] parts = trimmed.Split(':');
-                if (parts.Length != 2)
-                {
-                    Console.WriteLine("Помилка: використовуйте двокрапку, наприклад 14:30.");
-                    continue;
-                }
-
-                if (!int.TryParse(parts[0], out int hours) || !int.TryParse(parts[1], out int minutes))
-                {
-                    Console.WriteLine("Помилка: години та хвилини мають бути цілими числами.");
-                    continue;
-                }
-
-                if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
-                {
-                    Console.WriteLine("Помилка: години мають бути від 0 до 23, хвилини — від 0 до 59.");
-                    continue;
-                }
-
-                return $"{hours:D2}:{minutes:D2}";
-            }
-        }
-
-        static int FindStatusIndexById(int[] statusDictIds, int statusDictCount, int id)
-        {
-            for (int i = 0; i < statusDictCount; i++)
-            {
-                if (statusDictIds[i] == id)
-                {
-                    return i;
-                }
-            }
-            return -1;
         }
 
         static string GetStatusName(int[] statusDictIds, string[] statusDictNames, int statusDictCount, int id)
         {
-            int index = FindStatusIndexById(statusDictIds, statusDictCount, id);
-            if (index >= 0)
-            {
-                return statusDictNames[index];
-            }
+            int index = FindIntIndex(statusDictIds, statusDictCount, id);
+            if (index >= 0) return statusDictNames[index];
             return "(невідомий)";
         }
 
@@ -2253,10 +1381,7 @@ namespace dostavka
         {
             for (int i = 0; i < statusDictCount; i++)
             {
-                if (statusDictActive[i])
-                {
-                    return true;
-                }
+                if (statusDictActive[i]) return true;
             }
             return false;
         }
@@ -2266,45 +1391,11 @@ namespace dostavka
             Console.WriteLine("Доступні активні статуси:");
             for (int i = 0; i < statusDictCount; i++)
             {
-                if (statusDictActive[i])
-                {
-                    Console.WriteLine($"  {statusDictIds[i]} - {statusDictNames[i]}");
-                }
+                if (statusDictActive[i]) Console.WriteLine($"  {statusDictIds[i]} - {statusDictNames[i]}");
             }
         }
 
-        static int ReadActiveStatusId(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount)
-        {
-            PrintActiveStatuses(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
-
-            while (true)
-            {
-                int chosenId = ReadInt("Оберіть код статусу: ", 1, int.MaxValue);
-                int index = FindStatusIndexById(statusDictIds, statusDictCount, chosenId);
-
-                if (index == -1)
-                {
-                    Console.WriteLine("Помилка: статусу з таким кодом немає в довіднику.");
-                    continue;
-                }
-
-                if (!statusDictActive[index])
-                {
-                    Console.WriteLine($"Помилка: статус «{statusDictNames[index]}» вимкнено і недоступний для вибору.");
-                    continue;
-                }
-
-                return chosenId;
-            }
-        }
-
-        static int ReadOptionalActiveStatusId(
-            string prompt,
-            int currentValue,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            int statusDictCount)
+        static int ReadStatusIdField(string prompt, int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount, bool allowEmpty, int currentValue)
         {
             if (HasActiveStatuses(statusDictActive, statusDictCount))
             {
@@ -2315,49 +1406,32 @@ namespace dostavka
             {
                 Console.Write(prompt);
                 string trimmed = Normalize(Console.ReadLine());
+                if (allowEmpty && trimmed.Length == 0) return currentValue;
 
-                if (trimmed.Length == 0)
+                if (!int.TryParse(trimmed, out int chosenId) || chosenId < 1)
                 {
-                    return currentValue;
-                }
-
-                if (!int.TryParse(trimmed, out int chosenId))
-                {
-                    Console.WriteLine("Помилка: введіть ціле число.");
+                    Console.WriteLine("Помилка: введіть додатне ціле число.");
                     continue;
                 }
 
-                int index = FindStatusIndexById(statusDictIds, statusDictCount, chosenId);
+                int index = FindIntIndex(statusDictIds, statusDictCount, chosenId);
                 if (index == -1)
                 {
                     Console.WriteLine("Помилка: статусу з таким кодом немає в довіднику.");
                     continue;
                 }
-
                 if (!statusDictActive[index])
                 {
                     Console.WriteLine($"Помилка: статус «{statusDictNames[index]}» вимкнено і недоступний для вибору.");
                     continue;
                 }
-
                 return chosenId;
             }
         }
 
-        static void ManageStatusesMenu(
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            ref int statusDictCount,
-            ref int nextStatusDictId,
-            int statusCapacity,
-            string currentRole,
-            ref bool hasUnsavedChanges)
+        static void ManageStatusesMenu(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, ref int statusDictCount, ref int nextStatusDictId, int statusCapacity, string currentRole, ref bool hasUnsavedChanges)
         {
-            if (!EnsureAdminRole(currentRole))
-            {
-                return;
-            }
+            if (!EnsureAdminRole(currentRole)) return;
 
             Console.WriteLine("=== Довідник статусів ===");
             Console.WriteLine("1 - показати всі статуси");
@@ -2367,25 +1441,12 @@ namespace dostavka
             int action = ReadInt("Ваш вибір (0-3): ", 0, 3);
             Console.WriteLine();
 
-            if (action == 1)
-            {
-                PrintAllStatuses(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
-            }
-            else if (action == 2)
-            {
-                AddStatus(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, statusCapacity, ref hasUnsavedChanges);
-            }
-            else if (action == 3)
-            {
-                DisableStatus(statusDictIds, statusDictNames, statusDictActive, statusDictCount, ref hasUnsavedChanges);
-            }
+            if (action == 1) PrintAllStatuses(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+            else if (action == 2) AddStatus(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, statusCapacity, ref hasUnsavedChanges);
+            else if (action == 3) DisableStatus(statusDictIds, statusDictNames, statusDictActive, statusDictCount, ref hasUnsavedChanges);
         }
 
-        static void PrintAllStatuses(
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            int statusDictCount)
+        static void PrintAllStatuses(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount)
         {
             if (statusDictCount == 0)
             {
@@ -2395,25 +1456,16 @@ namespace dostavka
 
             Console.WriteLine($"{"Код",4} {Fit("Назва статусу", 22)} {"Стан",-12}");
             Console.WriteLine(new string('-', 40));
-
             for (int i = 0; i < statusDictCount; i++)
             {
                 string state = statusDictActive[i] ? "активний" : "вимкнений";
                 Console.WriteLine($"{statusDictIds[i],4} {Fit(statusDictNames[i], 22)} {state,-12}");
             }
-
             Console.WriteLine(new string('-', 40));
             Console.WriteLine($"Усього позицій у довіднику: {statusDictCount}.");
         }
 
-        static void AddStatus(
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            ref int statusDictCount,
-            ref int nextStatusDictId,
-            int statusCapacity,
-            ref bool hasUnsavedChanges)
+        static void AddStatus(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, ref int statusDictCount, ref int nextStatusDictId, int statusCapacity, ref bool hasUnsavedChanges)
         {
             if (statusDictCount == statusCapacity)
             {
@@ -2421,9 +1473,8 @@ namespace dostavka
                 return;
             }
 
-            string name = ReadNameText("Назва статусу: ", 2, 30);
-
-            if (FindStatusIndexByName(statusDictNames, statusDictCount, name) != -1)
+            string name = ReadTextField("Назва статусу: ", 2, 30, 1, false, "");
+            if (FindTextIndex(statusDictNames, statusDictCount, name) != -1)
             {
                 Console.WriteLine("Помилка: такий статус уже є в довіднику.");
                 return;
@@ -2432,7 +1483,6 @@ namespace dostavka
             statusDictIds[statusDictCount] = nextStatusDictId;
             statusDictNames[statusDictCount] = name;
             statusDictActive[statusDictCount] = true;
-
             statusDictCount++;
             nextStatusDictId++;
             hasUnsavedChanges = true;
@@ -2440,12 +1490,7 @@ namespace dostavka
             Console.WriteLine($"Додано статус №{statusDictIds[statusDictCount - 1]}: «{name}».");
         }
 
-        static void DisableStatus(
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            int statusDictCount,
-            ref bool hasUnsavedChanges)
+        static void DisableStatus(int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount, ref bool hasUnsavedChanges)
         {
             if (statusDictCount == 0)
             {
@@ -2457,14 +1502,12 @@ namespace dostavka
             Console.WriteLine();
 
             int id = ReadInt("Введіть код статусу для вимкнення: ", 1, int.MaxValue);
-            int index = FindStatusIndexById(statusDictIds, statusDictCount, id);
-
+            int index = FindIntIndex(statusDictIds, statusDictCount, id);
             if (index == -1)
             {
                 Console.WriteLine($"Статус із кодом {id} не знайдено.");
                 return;
             }
-
             if (!statusDictActive[index])
             {
                 Console.WriteLine($"Статус «{statusDictNames[index]}» уже вимкнено.");
@@ -2476,21 +1519,13 @@ namespace dostavka
             Console.WriteLine($"Статус «{statusDictNames[index]}» вимкнено. Старі замовлення збережуть його назву.");
         }
 
-        static void ShowPivotTable(
-            int[] statusIds,
-            string[] couriers,
-            double[] sums,
-            int count,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            int statusDictCount)
+        static void ShowPivotTable(int[] statusIds, string[] couriers, double[] sums, int count, int[] statusDictIds, string[] statusDictNames, int statusDictCount)
         {
             if (count == 0)
             {
                 Console.WriteLine("Сховище замовлень порожнє. Немає даних для зведеної таблиці.");
                 return;
             }
-
             if (statusDictCount == 0)
             {
                 Console.WriteLine("Довідник статусів порожній. Немає рядків для зведеної таблиці.");
@@ -2500,103 +1535,48 @@ namespace dostavka
             Console.WriteLine("Оберіть режим зведеної таблиці:");
             Console.WriteLine("1 - кількість замовлень");
             Console.WriteLine("2 - сума замовлень (грн)");
-            int mode = ReadInt("Ваш вибір (1-2): ", 1, 2);
-            bool sumMode = (mode == 2);
+            bool sumMode = (ReadInt("Ваш вибір (1-2): ", 1, 2) == 2);
             Console.WriteLine();
 
             string[] uniqueCouriers = new string[count];
             int uniqueCourierCount = 0;
-
             for (int i = 0; i < count; i++)
             {
-                int courierIndex = FindCourierIndex(uniqueCouriers, uniqueCourierCount, couriers[i]);
-                if (courierIndex == -1)
+                if (FindTextIndex(uniqueCouriers, uniqueCourierCount, couriers[i]) == -1)
                 {
                     uniqueCouriers[uniqueCourierCount] = couriers[i];
                     uniqueCourierCount++;
                 }
             }
 
-            double[,] grid = BuildPivotGrid(
-                statusIds,
-                couriers,
-                sums,
-                count,
-                statusDictIds,
-                statusDictCount,
-                uniqueCouriers,
-                uniqueCourierCount,
-                sumMode);
-
-            PrintPivotTable(grid, statusDictNames, statusDictCount, uniqueCouriers, uniqueCourierCount, sumMode);
+            double[,] grid = BuildPivotGrid(statusIds, couriers, sums, count, statusDictIds, statusDictCount, uniqueCouriers, uniqueCourierCount, sumMode);
+            PrintPivotTable(grid, statusDictNames, uniqueCouriers, sumMode);
         }
 
-        static int FindCourierIndex(string[] uniqueCouriers, int uniqueCourierCount, string courier)
-        {
-            for (int i = 0; i < uniqueCourierCount; i++)
-            {
-                if (uniqueCouriers[i] == courier)
-                {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        static double[,] BuildPivotGrid(
-            int[] statusIds,
-            string[] couriers,
-            double[] sums,
-            int count,
-            int[] statusDictIds,
-            int statusDictCount,
-            string[] uniqueCouriers,
-            int uniqueCourierCount,
-            bool sumMode)
+        static double[,] BuildPivotGrid(int[] statusIds, string[] couriers, double[] sums, int count, int[] statusDictIds, int statusDictCount, string[] uniqueCouriers, int uniqueCourierCount, bool sumMode)
         {
             double[,] grid = new double[statusDictCount, uniqueCourierCount];
-
             for (int k = 0; k < count; k++)
             {
-                int row = FindStatusIndexById(statusDictIds, statusDictCount, statusIds[k]);
-                int col = FindCourierIndex(uniqueCouriers, uniqueCourierCount, couriers[k]);
-
+                int row = FindIntIndex(statusDictIds, statusDictCount, statusIds[k]);
+                int col = FindTextIndex(uniqueCouriers, uniqueCourierCount, couriers[k]);
                 if (row >= 0 && col >= 0)
                 {
-                    if (sumMode)
-                    {
-                        grid[row, col] += sums[k];
-                    }
-                    else
-                    {
-                        grid[row, col] += 1;
-                    }
+                    grid[row, col] += sumMode ? sums[k] : 1;
                 }
             }
-
             return grid;
         }
 
-        static void PrintPivotTable(
-            double[,] grid,
-            string[] statusDictNames,
-            int statusDictCount,
-            string[] uniqueCouriers,
-            int uniqueCourierCount,
-            bool sumMode)
+        static void PrintPivotTable(double[,] grid, string[] statusDictNames, string[] uniqueCouriers, bool sumMode)
         {
             int rows = grid.GetLength(0);
             int cols = grid.GetLength(1);
-
-            string title = sumMode ? "=== Зведена таблиця: сума замовлень (грн) ===" : "=== Зведена таблиця: кількість замовлень ===";
-            Console.WriteLine(title);
-
             int totalWidth = 18 + cols * 16 + 14;
+
+            Console.WriteLine(sumMode ? "=== Зведена таблиця: сума замовлень (грн) ===" : "=== Зведена таблиця: кількість замовлень ===");
             Console.Write(Fit("Статус", 18));
-            for (int j = 0; j < cols; j++)
-            {
-                Console.Write($"{Fit(uniqueCouriers[j], 15),16}");
-            }
+            for (int j = 0; j < cols; j++) Console.Write($"{Fit(uniqueCouriers[j], 15),16}");
             Console.WriteLine($"{"Разом",14}");
             Console.WriteLine(new string('-', totalWidth));
 
@@ -2607,49 +1587,24 @@ namespace dostavka
             {
                 double rowTotal = 0;
                 Console.Write(Fit(statusDictNames[i], 18));
-
                 for (int j = 0; j < cols; j++)
                 {
                     double val = grid[i, j];
                     rowTotal += val;
                     colTotals[j] += val;
-
-                    if (sumMode)
-                    {
-                        Console.Write($"{val,16:F2}");
-                    }
-                    else
-                    {
-                        Console.Write($"{val,16:F0}");
-                    }
+                    Console.Write(sumMode ? $"{val,16:F2}" : $"{val,16:F0}");
                 }
-
                 grandTotal += rowTotal;
-                if (sumMode)
-                {
-                    Console.WriteLine($"{rowTotal,14:F2}");
-                }
-                else
-                {
-                    Console.WriteLine($"{rowTotal,14:F0}");
-                }
+                Console.WriteLine(sumMode ? $"{rowTotal,14:F2}" : $"{rowTotal,14:F0}");
             }
 
             Console.WriteLine(new string('-', totalWidth));
             Console.Write(Fit("Разом", 18));
-
             double sumOfColTotals = 0;
             for (int j = 0; j < cols; j++)
             {
                 sumOfColTotals += colTotals[j];
-                if (sumMode)
-                {
-                    Console.Write($"{colTotals[j],16:F2}");
-                }
-                else
-                {
-                    Console.Write($"{colTotals[j],16:F0}");
-                }
+                Console.Write(sumMode ? $"{colTotals[j],16:F2}" : $"{colTotals[j],16:F0}");
             }
 
             if (sumMode)
@@ -2670,7 +1625,6 @@ namespace dostavka
             Console.WriteLine("Головна сутність: Замовлення (9 полів)");
             Console.WriteLine("Довідник: Статус");
             Console.WriteLine("Користувачі: облікові записи з ролями\n");
-
             Console.WriteLine("Поля сутності «Замовлення»:");
             Console.WriteLine("1. номер (int)");
             Console.WriteLine("2. клієнт (string)");
@@ -2681,83 +1635,42 @@ namespace dostavka
             Console.WriteLine("7. час прийняття (string)");
             Console.WriteLine("8. час доставки (string)");
             Console.WriteLine("9. код статус (int, з довідника)");
-
             Console.WriteLine("\nПідсумкова величина: середній час доставки по кожному кур'єру.");
         }
 
         static void AddOrder(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            ref int count,
-            ref int nextId,
-            int capacity,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            int statusDictCount,
-            string currentRole,
-            ref bool hasUnsavedChanges)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds,
+            ref int count, ref int nextId, int capacity,
+            int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount,
+            string currentRole, ref bool hasUnsavedChanges)
         {
-            if (!EnsureAdminRole(currentRole))
-            {
-                return;
-            }
-
+            if (!EnsureAdminRole(currentRole)) return;
             if (count == capacity)
             {
                 Console.WriteLine("Сховище заповнене, видаліть щось зайве.");
                 return;
             }
-
             if (!HasActiveStatuses(statusDictActive, statusDictCount))
             {
                 Console.WriteLine("Довідник статусів порожній або немає активних статусів. Спочатку додайте статус у довіднику.");
                 return;
             }
 
-            string client = ReadNameText("Клієнт: ", 2, 40);
-            string address = ReadAddressText("Адреса доставки: ", 4, 60);
-            string content = ReadContentText("Склад замовлення: ", 3, 80);
-            double sum = ReadDouble("Сума замовлення (грн): ", 0.01, 100000.0);
-            string courier = ReadNameText("Кур'єр: ", 2, 40);
-            string acceptedTime = ReadTime("Час прийняття (ГГ:ХХ): ");
-            string deliveryTime = ReadTime("Час доставки (ГГ:ХХ): ");
-            int statusId = ReadActiveStatusId(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
-
             ids[count] = nextId;
-            clients[count] = client;
-            addresses[count] = address;
-            orderContents[count] = content;
-            sums[count] = sum;
-            couriers[count] = courier;
-            acceptedTimes[count] = acceptedTime;
-            deliveryTimes[count] = deliveryTime;
-            statusIds[count] = statusId;
+            clients[count] = ReadTextField("Клієнт: ", 2, 40, 1, false, "");
+            addresses[count] = ReadTextField("Адреса доставки: ", 4, 60, 2, false, "");
+            orderContents[count] = ReadTextField("Склад замовлення: ", 3, 80, 3, false, "");
+            sums[count] = ReadDoubleField("Сума замовлення (грн): ", 0.01, 100000.0, false, 0);
+            couriers[count] = ReadTextField("Кур'єр: ", 2, 40, 1, false, "");
+            acceptedTimes[count] = ReadTimeField("Час прийняття (ГГ:ХХ): ", false, "");
+            deliveryTimes[count] = ReadTimeField("Час доставки (ГГ:ХХ): ", false, "");
+            statusIds[count] = ReadStatusIdField("Оберіть код статусу: ", statusDictIds, statusDictNames, statusDictActive, statusDictCount, false, 0);
 
             count++;
             nextId++;
             hasUnsavedChanges = true;
-
             Console.WriteLine($"\nДодано замовлення №{ids[count - 1]}.");
-        }
-
-        static int FindIndexById(int[] ids, int count, int id)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                if (ids[i] == id)
-                {
-                    return i;
-                }
-            }
-            return -1;
         }
 
         static void PrintTableHeader()
@@ -2766,34 +1679,15 @@ namespace dostavka
             Console.WriteLine(new string('-', 123));
         }
 
-        static void PrintOrderRow(
-            int id,
-            string client,
-            string address,
-            string content,
-            double sum,
-            string courier,
-            string acceptedTime,
-            string deliveryTime,
-            string statusName)
+        static void PrintOrderRow(int id, string client, string address, string content, double sum, string courier, string acceptedTime, string deliveryTime, string statusName)
         {
             Console.WriteLine($"{id,3} {Fit(client, 16)} {Fit(address, 18)} {Fit(content, 22)} {sum,9:F2} {Fit(courier, 15)} {acceptedTime,9} {deliveryTime,9} {Fit(statusName, 14)}");
         }
 
         static void SearchOrders(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            int statusDictCount)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count,
+            int[] statusDictIds, string[] statusDictNames, int statusDictCount)
         {
             if (count == 0)
             {
@@ -2809,44 +1703,26 @@ namespace dostavka
             int mode = ReadInt("Ваш вибір (1-4): ", 1, 4);
             Console.WriteLine();
 
-            if (mode == 1)
+            if (mode == 1 || mode == 2)
             {
-                string query = Normalize(ReadLineSafe("Введіть частину імені клієнта: "));
-                if (query.Length == 0)
-                {
-                    Console.WriteLine("Нічого шукати.");
-                    return;
-                }
+                string prompt = mode == 1 ? "Введіть частину імені клієнта: " : "Введіть частину імені кур'єра: ";
+                string query = Normalize(ReadLineSafe(prompt));
+                if (query.Length == 0) { Console.WriteLine("Нічого шукати."); return; }
 
                 bool startsWithOnly = ReadStartsWithMode();
-                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, clients, query, startsWithOnly, statusDictIds, statusDictNames, statusDictCount);
-            }
-            else if (mode == 2)
-            {
-                string query = Normalize(ReadLineSafe("Введіть частину імені кур'єра: "));
-                if (query.Length == 0)
-                {
-                    Console.WriteLine("Нічого шукати.");
-                    return;
-                }
-
-                bool startsWithOnly = ReadStartsWithMode();
-                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, couriers, query, startsWithOnly, statusDictIds, statusDictNames, statusDictCount);
+                string[] targetField = mode == 1 ? clients : couriers;
+                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, targetField, query, startsWithOnly, statusDictIds, statusDictNames, statusDictCount);
             }
             else if (mode == 3)
             {
-                double from = ReadDouble("Мінімальна сума замовлення (грн): ", 0.0, 100000.0);
-                double to = ReadDouble("Максимальна сума замовлення (грн): ", 0.0, 100000.0);
+                double from = ReadDoubleField("Мінімальна сума замовлення (грн): ", 0.0, 100000.0, false, 0);
+                double to = ReadDoubleField("Максимальна сума замовлення (грн): ", 0.0, 100000.0, false, 0);
                 SearchBySumRange(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, from, to, statusDictIds, statusDictNames, statusDictCount);
             }
             else
             {
                 string query = Normalize(ReadLineSafe("Введіть пошуковий запит: "));
-                if (query.Length == 0)
-                {
-                    Console.WriteLine("Нічого шукати.");
-                    return;
-                }
+                if (query.Length == 0) { Console.WriteLine("Нічого шукати."); return; }
 
                 bool startsWithOnly = ReadStartsWithMode();
                 SearchAcrossAllTextFields(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, query, startsWithOnly, statusDictIds, statusDictNames, statusDictCount);
@@ -2866,47 +1742,30 @@ namespace dostavka
         static string ReadLineSafe(string prompt)
         {
             Console.Write(prompt);
-            return Console.ReadLine() ?? "";
+            string line = Console.ReadLine();
+            if (line == null) return "";
+            return line;
         }
 
         static void SearchByTextField(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count,
-            string[] targetField,
-            string query,
-            bool startsWithOnly,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            int statusDictCount)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count,
+            string[] targetField, string query, bool startsWithOnly,
+            int[] statusDictIds, string[] statusDictNames, int statusDictCount)
         {
             int found = 0;
-
             for (int i = 0; i < count; i++)
             {
                 if (MatchesText(targetField[i], query, startsWithOnly))
                 {
-                    if (found == 0)
-                    {
-                        PrintTableHeader();
-                    }
+                    if (found == 0) PrintTableHeader();
                     string statusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[i]);
                     PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusName);
                     found++;
                 }
             }
 
-            if (found == 0)
-            {
-                Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
-            }
+            if (found == 0) Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
             else
             {
                 Console.WriteLine(new string('-', 123));
@@ -2915,49 +1774,21 @@ namespace dostavka
         }
 
         static void SearchAcrossAllTextFields(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count,
-            string query,
-            bool startsWithOnly,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            int statusDictCount)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count,
+            string query, bool startsWithOnly,
+            int[] statusDictIds, string[] statusDictNames, int statusDictCount)
         {
             int found = 0;
-
             for (int i = 0; i < count; i++)
             {
                 string statusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[i]);
                 string matchedFields = "";
-
-                if (MatchesText(clients[i], query, startsWithOnly))
-                {
-                    matchedFields = AppendMatchedField(matchedFields, "Клієнт");
-                }
-                if (MatchesText(addresses[i], query, startsWithOnly))
-                {
-                    matchedFields = AppendMatchedField(matchedFields, "Адреса");
-                }
-                if (MatchesText(orderContents[i], query, startsWithOnly))
-                {
-                    matchedFields = AppendMatchedField(matchedFields, "Склад замовлення");
-                }
-                if (MatchesText(couriers[i], query, startsWithOnly))
-                {
-                    matchedFields = AppendMatchedField(matchedFields, "Кур'єр");
-                }
-                if (MatchesText(statusName, query, startsWithOnly))
-                {
-                    matchedFields = AppendMatchedField(matchedFields, "Статус");
-                }
+                if (MatchesText(clients[i], query, startsWithOnly)) matchedFields = AppendMatchedField(matchedFields, "Клієнт");
+                if (MatchesText(addresses[i], query, startsWithOnly)) matchedFields = AppendMatchedField(matchedFields, "Адреса");
+                if (MatchesText(orderContents[i], query, startsWithOnly)) matchedFields = AppendMatchedField(matchedFields, "Склад замовлення");
+                if (MatchesText(couriers[i], query, startsWithOnly)) matchedFields = AppendMatchedField(matchedFields, "Кур'єр");
+                if (MatchesText(statusName, query, startsWithOnly)) matchedFields = AppendMatchedField(matchedFields, "Статус");
 
                 if (matchedFields.Length > 0)
                 {
@@ -2966,16 +1797,12 @@ namespace dostavka
                         Console.WriteLine($"{"№",3} {Fit("Клієнт", 15)} {Fit("Адреса", 16)} {Fit("Склад замовлення", 20)} {"Сума",9} {Fit("Кур'єр", 14)} {Fit("Статус", 12)} {Fit("Збіг у полі", 20)}");
                         Console.WriteLine(new string('-', 116));
                     }
-
                     Console.WriteLine($"{ids[i],3} {Fit(clients[i], 15)} {Fit(addresses[i], 16)} {Fit(orderContents[i], 20)} {sums[i],9:F2} {Fit(couriers[i], 14)} {Fit(statusName, 12)} {Fit(matchedFields, 20)}");
                     found++;
                 }
             }
 
-            if (found == 0)
-            {
-                Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
-            }
+            if (found == 0) Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
             else
             {
                 Console.WriteLine(new string('-', 116));
@@ -2985,29 +1812,14 @@ namespace dostavka
 
         static string AppendMatchedField(string current, string fieldName)
         {
-            if (current.Length == 0)
-            {
-                return fieldName;
-            }
+            if (current.Length == 0) return fieldName;
             return current + ", " + fieldName;
         }
 
         static void SearchBySumRange(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count,
-            double from,
-            double to,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            int statusDictCount)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count,
+            double from, double to, int[] statusDictIds, string[] statusDictNames, int statusDictCount)
         {
             if (from > to)
             {
@@ -3016,25 +1828,18 @@ namespace dostavka
             }
 
             int found = 0;
-
             for (int i = 0; i < count; i++)
             {
                 if (sums[i] >= from && sums[i] <= to)
                 {
-                    if (found == 0)
-                    {
-                        PrintTableHeader();
-                    }
+                    if (found == 0) PrintTableHeader();
                     string statusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[i]);
                     PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusName);
                     found++;
                 }
             }
 
-            if (found == 0)
-            {
-                Console.WriteLine($"Замовлень із сумою від {from:F2} до {to:F2} грн не знайдено.");
-            }
+            if (found == 0) Console.WriteLine($"Замовлень із сумою від {from:F2} до {to:F2} грн не знайдено.");
             else
             {
                 Console.WriteLine(new string('-', 123));
@@ -3043,70 +1848,34 @@ namespace dostavka
         }
 
         static void EditOrder(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            int statusDictCount,
-            string currentRole,
-            ref bool hasUnsavedChanges)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count,
+            int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive, int statusDictCount,
+            string currentRole, ref bool hasUnsavedChanges)
         {
-            if (!EnsureAdminRole(currentRole))
-            {
-                return;
-            }
-
-            if (count == 0)
-            {
-                Console.WriteLine("Сховище порожнє.");
-                return;
-            }
+            if (!EnsureAdminRole(currentRole)) return;
+            if (count == 0) { Console.WriteLine("Сховище порожнє."); return; }
 
             int id = ReadInt("Введіть номер замовлення для зміни: ", 1, int.MaxValue);
-            int index = FindIndexById(ids, count, id);
-
-            if (index == -1)
-            {
-                Console.WriteLine($"Замовлення №{id} не знайдено.");
-                return;
-            }
+            int index = FindIntIndex(ids, count, id);
+            if (index == -1) { Console.WriteLine($"Замовлення №{id} не знайдено."); return; }
 
             Console.WriteLine($"\nРедагування замовлення №{ids[index]} (порожній Enter залишає поточне значення):");
 
-            string newClient = ReadOptionalNameText($"Клієнт [{clients[index]}]: ", clients[index], 2, 40);
-            string newAddress = ReadOptionalAddressText($"Адреса доставки [{addresses[index]}]: ", addresses[index], 4, 60);
-            string newContent = ReadOptionalContentText($"Склад замовлення [{orderContents[index]}]: ", orderContents[index], 3, 80);
-            double newSum = ReadOptionalDouble($"Сума замовлення [{sums[index]:F2}]: ", sums[index], 0.01, 100000.0);
-            string newCourier = ReadOptionalNameText($"Кур'єр [{couriers[index]}]: ", couriers[index], 2, 40);
-            string newAccepted = ReadOptionalTime($"Час прийняття [{acceptedTimes[index]}]: ", acceptedTimes[index]);
-            string newDelivered = ReadOptionalTime($"Час доставки [{deliveryTimes[index]}]: ", deliveryTimes[index]);
+            string newClient = ReadTextField($"Клієнт [{clients[index]}]: ", 2, 40, 1, true, clients[index]);
+            string newAddress = ReadTextField($"Адреса доставки [{addresses[index]}]: ", 4, 60, 2, true, addresses[index]);
+            string newContent = ReadTextField($"Склад замовлення [{orderContents[index]}]: ", 3, 80, 3, true, orderContents[index]);
+            double newSum = ReadDoubleField($"Сума замовлення [{sums[index]:F2}]: ", 0.01, 100000.0, true, sums[index]);
+            string newCourier = ReadTextField($"Кур'єр [{couriers[index]}]: ", 2, 40, 1, true, couriers[index]);
+            string newAccepted = ReadTimeField($"Час прийняття [{acceptedTimes[index]}]: ", true, acceptedTimes[index]);
+            string newDelivered = ReadTimeField($"Час доставки [{deliveryTimes[index]}]: ", true, deliveryTimes[index]);
 
             string currentStatusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[index]);
-            int newStatus = ReadOptionalActiveStatusId(
-                $"Код статусу [{statusIds[index]} - {currentStatusName}]: ",
-                statusIds[index],
-                statusDictIds,
-                statusDictNames,
-                statusDictActive,
-                statusDictCount);
+            int newStatus = ReadStatusIdField($"Код статусу [{statusIds[index]} - {currentStatusName}]: ", statusDictIds, statusDictNames, statusDictActive, statusDictCount, true, statusIds[index]);
 
-            bool changed = newClient != clients[index]
-                || newAddress != addresses[index]
-                || newContent != orderContents[index]
-                || newSum != sums[index]
-                || newCourier != couriers[index]
-                || newAccepted != acceptedTimes[index]
-                || newDelivered != deliveryTimes[index]
-                || newStatus != statusIds[index];
+            bool changed = newClient != clients[index] || newAddress != addresses[index] || newContent != orderContents[index]
+                || newSum != sums[index] || newCourier != couriers[index] || newAccepted != acceptedTimes[index]
+                || newDelivered != deliveryTimes[index] || newStatus != statusIds[index];
 
             if (!changed)
             {
@@ -3123,46 +1892,22 @@ namespace dostavka
             deliveryTimes[index] = newDelivered;
             statusIds[index] = newStatus;
             hasUnsavedChanges = true;
-
             Console.WriteLine($"\nЗамовлення №{ids[index]} успішно оновлено.");
         }
 
         static void DeleteOrder(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            ref int count,
-            string currentRole,
-            ref bool hasUnsavedChanges)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds,
+            ref int count, string currentRole, ref bool hasUnsavedChanges)
         {
-            if (!EnsureAdminRole(currentRole))
-            {
-                return;
-            }
-
-            if (count == 0)
-            {
-                Console.WriteLine("Сховище порожнє.");
-                return;
-            }
+            if (!EnsureAdminRole(currentRole)) return;
+            if (count == 0) { Console.WriteLine("Сховище порожнє."); return; }
 
             int id = ReadInt("Введіть номер замовлення для видалення: ", 1, int.MaxValue);
-            int index = FindIndexById(ids, count, id);
+            int index = FindIntIndex(ids, count, id);
+            if (index == -1) { Console.WriteLine($"Замовлення №{id} не знайдено."); return; }
 
-            if (index == -1)
-            {
-                Console.WriteLine($"Замовлення №{id} не знайдено.");
-                return;
-            }
-
-            bool confirmed = ReadYesNo($"Справді видалити замовлення №{id} ({clients[index]})? (так/ні): ");
-            if (!confirmed)
+            if (!ReadYesNo($"Справді видалити замовлення №{id} ({clients[index]})? (так/ні): "))
             {
                 Console.WriteLine("Видалення скасовано.");
                 return;
@@ -3186,88 +1931,25 @@ namespace dostavka
             Console.WriteLine($"Замовлення №{id} видалено. Лишилося записів: {count}.");
         }
 
-        static int ParseTimeToMinutes(string time)
+        static int GetDeliveryMinutes(string acceptedTime, string deliveryTime)
         {
-            string[] parts = time.Split(':');
-            int hours = int.Parse(parts[0]);
-            int minutes = int.Parse(parts[1]);
-            return hours * 60 + minutes;
-        }
-
-        static double CalculateAverageDeliveryTime(string[] acceptedTimes, string[] deliveryTimes, int count)
-        {
-            if (count == 0)
-            {
-                return 0;
-            }
-
-            int totalMinutes = 0;
-            for (int i = 0; i < count; i++)
-            {
-                int duration = ParseTimeToMinutes(deliveryTimes[i]) - ParseTimeToMinutes(acceptedTimes[i]);
-                if (duration < 0)
-                {
-                    duration += 24 * 60;
-                }
-                totalMinutes += duration;
-            }
-
-            return (double)totalMinutes / count;
-        }
-
-        static double CalculateCourierAverageDeliveryTime(
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int count,
-            string courierName)
-        {
-            int totalMinutes = 0;
-            int courierOrders = 0;
-
-            for (int i = 0; i < count; i++)
-            {
-                if (couriers[i] == courierName)
-                {
-                    int duration = ParseTimeToMinutes(deliveryTimes[i]) - ParseTimeToMinutes(acceptedTimes[i]);
-                    if (duration < 0)
-                    {
-                        duration += 24 * 60;
-                    }
-                    totalMinutes += duration;
-                    courierOrders++;
-                }
-            }
-
-            return courierOrders > 0 ? (double)totalMinutes / courierOrders : 0;
+            string[] a = acceptedTime.Split(':');
+            string[] d = deliveryTime.Split(':');
+            int start = int.Parse(a[0]) * 60 + int.Parse(a[1]);
+            int end = int.Parse(d[0]) * 60 + int.Parse(d[1]);
+            int duration = end - start;
+            if (duration < 0) duration += 24 * 60;
+            return duration;
         }
 
         static void CalculateSummary(
-            int[] ids,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int count,
-            out double totalSum,
-            out double averageSum,
-            out double minSum,
-            out int minId,
-            out double maxSum,
-            out int maxId,
-            out double averageDeliveryMinutes,
-            out string[] uniqueCouriers,
-            out double[] courierAvgMinutes,
-            out int uniqueCourierCount)
+            int[] ids, double[] sums, string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int count,
+            out double totalSum, out double averageSum, out double minSum, out int minId, out double maxSum, out int maxId,
+            out double averageDeliveryMinutes, out string[] uniqueCouriers, out double[] courierAvgMinutes, out int uniqueCourierCount)
         {
             if (count <= 0)
             {
-                totalSum = 0;
-                averageSum = 0;
-                minSum = 0;
-                minId = 0;
-                maxSum = 0;
-                maxId = 0;
+                totalSum = 0; averageSum = 0; minSum = 0; minId = 0; maxSum = 0; maxId = 0;
                 averageDeliveryMinutes = 0;
                 uniqueCouriers = new string[0];
                 courierAvgMinutes = new double[0];
@@ -3276,10 +1958,8 @@ namespace dostavka
             }
 
             totalSum = 0;
-            minSum = sums[0];
-            minId = ids[0];
-            maxSum = sums[0];
-            maxId = ids[0];
+            minSum = sums[0]; minId = ids[0];
+            maxSum = sums[0]; maxId = ids[0];
             int totalDeliveryMinutes = 0;
 
             uniqueCouriers = new string[count];
@@ -3290,36 +1970,13 @@ namespace dostavka
             for (int i = 0; i < count; i++)
             {
                 totalSum += sums[i];
+                if (sums[i] < minSum) { minSum = sums[i]; minId = ids[i]; }
+                if (sums[i] > maxSum) { maxSum = sums[i]; maxId = ids[i]; }
 
-                if (sums[i] < minSum)
-                {
-                    minSum = sums[i];
-                    minId = ids[i];
-                }
-
-                if (sums[i] > maxSum)
-                {
-                    maxSum = sums[i];
-                    maxId = ids[i];
-                }
-
-                int duration = ParseTimeToMinutes(deliveryTimes[i]) - ParseTimeToMinutes(acceptedTimes[i]);
-                if (duration < 0)
-                {
-                    duration += 24 * 60;
-                }
+                int duration = GetDeliveryMinutes(acceptedTimes[i], deliveryTimes[i]);
                 totalDeliveryMinutes += duration;
 
-                int courierIndex = -1;
-                for (int j = 0; j < uniqueCourierCount; j++)
-                {
-                    if (uniqueCouriers[j] == couriers[i])
-                    {
-                        courierIndex = j;
-                        break;
-                    }
-                }
-
+                int courierIndex = FindTextIndex(uniqueCouriers, uniqueCourierCount, couriers[i]);
                 if (courierIndex == -1)
                 {
                     uniqueCouriers[uniqueCourierCount] = couriers[i];
@@ -3337,20 +1994,13 @@ namespace dostavka
             averageSum = totalSum / count;
             averageDeliveryMinutes = (double)totalDeliveryMinutes / count;
             courierAvgMinutes = new double[uniqueCourierCount];
-
             for (int i = 0; i < uniqueCourierCount; i++)
             {
                 courierAvgMinutes[i] = (double)courierMinutes[i] / courierOrderCounts[i];
             }
         }
 
-        static void ShowSummary(
-            int[] ids,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int count)
+        static void ShowSummary(int[] ids, double[] sums, string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int count)
         {
             if (count == 0)
             {
@@ -3359,22 +2009,9 @@ namespace dostavka
             }
 
             CalculateSummary(
-                ids,
-                sums,
-                couriers,
-                acceptedTimes,
-                deliveryTimes,
-                count,
-                out double totalSum,
-                out double averageSum,
-                out double minSum,
-                out int minId,
-                out double maxSum,
-                out int maxId,
-                out double averageDeliveryMinutes,
-                out string[] uniqueCouriers,
-                out double[] courierAvgMinutes,
-                out int uniqueCourierCount);
+                ids, sums, couriers, acceptedTimes, deliveryTimes, count,
+                out double totalSum, out double averageSum, out double minSum, out int minId, out double maxSum, out int maxId,
+                out double averageDeliveryMinutes, out string[] uniqueCouriers, out double[] courierAvgMinutes, out int uniqueCourierCount);
 
             Console.WriteLine("=== Підсумки за замовленнями ===");
             Console.WriteLine($"Кількість записів: {count}");
@@ -3384,7 +2021,6 @@ namespace dostavka
             Console.WriteLine($"Найбільше замовлення: №{maxId} на суму {maxSum:F2} грн");
             Console.WriteLine($"Загальний середній час доставки: {averageDeliveryMinutes:F1} хв");
             Console.WriteLine("Середній час доставки по кожному кур'єру:");
-
             for (int i = 0; i < uniqueCourierCount; i++)
             {
                 Console.WriteLine($"- {uniqueCouriers[i]}: {courierAvgMinutes[i]:F1} хв");
@@ -3392,19 +2028,9 @@ namespace dostavka
         }
 
         static void PrintAllOrders(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            int count,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            int statusDictCount)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds, int count,
+            int[] statusDictIds, string[] statusDictNames, int statusDictCount)
         {
             if (count == 0)
             {
@@ -3413,7 +2039,6 @@ namespace dostavka
             }
 
             PrintTableHeader();
-
             for (int i = 0; i < count; i++)
             {
                 string statusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[i]);
@@ -3423,56 +2048,28 @@ namespace dostavka
             Console.WriteLine(new string('-', 123));
             Console.WriteLine($"Записів: {count}.");
 
-            double overallAverage = CalculateAverageDeliveryTime(acceptedTimes, deliveryTimes, count);
+            CalculateSummary(
+                ids, sums, couriers, acceptedTimes, deliveryTimes, count,
+                out double totalSum, out double averageSum, out double minSum, out int minId, out double maxSum, out int maxId,
+                out double overallAverage, out string[] uniqueCouriers, out double[] courierAvgMinutes, out int uniqueCourierCount);
+
             Console.WriteLine($"Загальний середній час доставки: {overallAverage:F1} хв.");
             Console.WriteLine("Середній час доставки по кур'єрах:");
-
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < uniqueCourierCount; i++)
             {
-                bool alreadyPrinted = false;
-                for (int j = 0; j < i; j++)
-                {
-                    if (couriers[j] == couriers[i])
-                    {
-                        alreadyPrinted = true;
-                        break;
-                    }
-                }
-
-                if (!alreadyPrinted)
-                {
-                    double courierAvg = CalculateCourierAverageDeliveryTime(couriers, acceptedTimes, deliveryTimes, count, couriers[i]);
-                    Console.WriteLine($"- {couriers[i]}: {courierAvg:F1} хв");
-                }
+                Console.WriteLine($"- {uniqueCouriers[i]}: {courierAvgMinutes[i]:F1} хв");
             }
         }
 
         static void SeedSampleOrders(
-            int[] ids,
-            string[] clients,
-            string[] addresses,
-            string[] orderContents,
-            double[] sums,
-            string[] couriers,
-            string[] acceptedTimes,
-            string[] deliveryTimes,
-            int[] statusIds,
-            ref int count,
-            ref int nextId,
-            int capacity,
-            int[] statusDictIds,
-            string[] statusDictNames,
-            bool[] statusDictActive,
-            ref int statusDictCount,
-            ref int nextStatusDictId,
-            int statusCapacity,
-            string currentRole,
-            ref bool hasUnsavedChanges)
+            int[] ids, string[] clients, string[] addresses, string[] orderContents, double[] sums,
+            string[] couriers, string[] acceptedTimes, string[] deliveryTimes, int[] statusIds,
+            ref int count, ref int nextId, int capacity,
+            int[] statusDictIds, string[] statusDictNames, bool[] statusDictActive,
+            ref int statusDictCount, ref int nextStatusDictId, int statusCapacity,
+            string currentRole, ref bool hasUnsavedChanges)
         {
-            if (!EnsureAdminRole(currentRole))
-            {
-                return;
-            }
+            if (!EnsureAdminRole(currentRole)) return;
 
             bool addedStatuses = false;
             if (statusDictCount == 0)
@@ -3501,10 +2098,7 @@ namespace dostavka
             int added = 0;
             for (int i = 0; i < sampleClients.Length; i++)
             {
-                if (count == capacity)
-                {
-                    break;
-                }
+                if (count == capacity) break;
 
                 ids[count] = nextId;
                 clients[count] = Normalize(sampleClients[i]);
@@ -3515,25 +2109,14 @@ namespace dostavka
                 acceptedTimes[count] = sampleAccepted[i];
                 deliveryTimes[count] = sampleDelivered[i];
                 statusIds[count] = sampleStatuses[i];
-
                 count++;
                 nextId++;
                 added++;
             }
 
-            if (addedStatuses || added > 0)
-            {
-                hasUnsavedChanges = true;
-            }
-
-            if (added == 0)
-            {
-                Console.WriteLine("Сховище вже заповнене.");
-            }
-            else
-            {
-                Console.WriteLine($"Додано {added} тестових записів.");
-            }
+            if (addedStatuses || added > 0) hasUnsavedChanges = true;
+            if (added == 0) Console.WriteLine("Сховище вже заповнене.");
+            else Console.WriteLine($"Додано {added} тестових записів.");
         }
     }
 }
