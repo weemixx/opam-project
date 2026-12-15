@@ -55,11 +55,11 @@ namespace dostavka
                         Pause();
                         break;
                     case "7":
-                        Console.WriteLine("Поки не зроблено.");
+                        PrintOrderStatistics(orderSums, count);
                         Pause();
                         break;
                     case "8":
-                        Console.WriteLine("Поки не зроблено.");
+                        DemonstrateValueAndReference();
                         Pause();
                         break;
                     case "0":
@@ -261,6 +261,81 @@ namespace dostavka
             {
                 Console.WriteLine($"{i + 1,5}{values[i],25:F2}");
             }
+        }
+
+        static void CalculateStatistics(double[] values, int count, out double sum, out double average)
+        {
+            sum = 0;
+            for (int i = 0; i < count; i++)
+            {
+                sum += values[i];
+            }
+
+            average = count > 0 ? sum / count : 0;
+        }
+
+        static void FindMaxOrder(double[] values, int count, out double maxVal, out int maxNumber)
+        {
+            if (count <= 0)
+            {
+                maxVal = 0;
+                maxNumber = 0;
+                return;
+            }
+
+            maxVal = values[0];
+            maxNumber = 1;
+
+            for (int i = 1; i < count; i++)
+            {
+                if (values[i] > maxVal)
+                {
+                    maxVal = values[i];
+                    maxNumber = i + 1;
+                }
+            }
+        }
+
+        static void PrintOrderStatistics(double[] values, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Список замовлень порожній. Немає даних для статистики.");
+                return;
+            }
+
+            CalculateStatistics(values, count, out double sum, out double average);
+            FindMaxOrder(values, count, out double maxSum, out int maxNumber);
+
+            Console.WriteLine("=== Статистика замовлень ===");
+            Console.WriteLine($"Кількість замовлень: {count}");
+            Console.WriteLine($"Загальна сума: {sum:F2} грн");
+            Console.WriteLine($"Середній чек: {average:F2} грн");
+            Console.WriteLine($"Найбільше замовлення: №{maxNumber} на суму {maxSum:F2} грн");
+        }
+
+        static void TryModifyInt(int number)
+        {
+            number = number + 100;
+        }
+
+        static void ModifyArrayElement(double[] values)
+        {
+            values[0] = values[0] + 100.0;
+        }
+
+        static void DemonstrateValueAndReference()
+        {
+            int ordersCount = 5;
+            double[] sampleSums = { 150.0, 280.0, 420.0 };
+
+            Console.WriteLine($"До виклику TryModifyInt: ordersCount = {ordersCount}");
+            TryModifyInt(ordersCount);
+            Console.WriteLine($"Після виклику TryModifyInt: ordersCount = {ordersCount}\n");
+
+            Console.WriteLine($"До виклику ModifyArrayElement: sampleSums[0] = {sampleSums[0]:F2}");
+            ModifyArrayElement(sampleSums);
+            Console.WriteLine($"Після виклику ModifyArrayElement: sampleSums[0] = {sampleSums[0]:F2}");
         }
     }
 }
