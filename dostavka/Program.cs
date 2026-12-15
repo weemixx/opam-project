@@ -23,8 +23,6 @@ namespace dostavka
             int userCount = 0;
             int nextUserId = 1;
 
-            EnsureDefaultAdmin(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
-
             const int Capacity = 100;
             int[] ids = new int[Capacity];
             string[] clients = new string[Capacity];
@@ -48,8 +46,16 @@ namespace dostavka
             int nextStatusDictId = 1;
 
             Console.WriteLine($"Папка файлів даних: {AppContext.BaseDirectory}");
+            Console.WriteLine($"Файл користувачів: {PathTo("users.txt")}");
+            Console.WriteLine($"Файл довідника статусів: {PathTo("categories.txt")}");
             Console.WriteLine($"Файл замовлень: {PathTo("records.txt")}");
-            LoadRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+
+            LoadAllData(
+                userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
+                statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity,
+                ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+
+            EnsureDefaultAdmin(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
             Console.WriteLine();
 
             int currentUserIndex = -1;
@@ -123,14 +129,33 @@ namespace dostavka
                     case "7":
                         if (EnsureAdminRole(currentRole))
                         {
-                            SaveRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+                            SaveAllData(
+                                userIds, logins, passwordHashes, fullNames, roles, userActive, userCount,
+                                statusDictIds, statusDictNames, statusDictActive, statusDictCount,
+                                ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
                         }
                         Pause();
                         break;
                     case "8":
                         if (EnsureAdminRole(currentRole))
                         {
-                            LoadRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+                            string currentLogin = logins[currentUserIndex];
+                            LoadAllData(
+                                userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
+                                statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity,
+                                ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+                            EnsureDefaultAdmin(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
+
+                            int reloadedIndex = FindUserIndexByLogin(logins, userCount, currentLogin);
+                            if (reloadedIndex >= 0 && userActive[reloadedIndex])
+                            {
+                                currentUserIndex = reloadedIndex;
+                            }
+                            else
+                            {
+                                currentUserIndex = -1;
+                                Console.WriteLine("Поточний обліковий запис відсутній або неактивний у завантажених даних. Потрібен повторний вхід.");
+                            }
                         }
                         Pause();
                         break;
@@ -208,6 +233,27 @@ namespace dostavka
             return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
         }
 
+        static string UserToLine(
+            int userId,
+            string login,
+            int passwordHash,
+            string fullName,
+            string role,
+            bool isActive)
+        {
+            return userId + ";"
+                + login + ";"
+                + passwordHash + ";"
+                + fullName + ";"
+                + role + ";"
+                + isActive;
+        }
+
+        static string CategoryToLine(int id, string name, bool isActive)
+        {
+            return id + ";" + name + ";" + isActive;
+        }
+
         static string RecordToLine(
             int id,
             string client,
@@ -228,6 +274,334 @@ namespace dostavka
                 + acceptedTime + ";"
                 + deliveryTime + ";"
                 + statusId;
+        }
+
+        static bool SaveAllData(
+            int[] userIds,
+            string[] logins,
+            int[] passwordHashes,
+            string[] fullNames,
+            string[] roles,
+            bool[] userActive,
+            int userCount,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            int statusDictCount,
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count)
+        {
+            bool usersSaved = SaveUsers(userIds, logins, passwordHashes, fullNames, roles, userActive, userCount);
+            bool categoriesSaved = SaveCategories(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+            bool recordsSaved = SaveRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+
+            return usersSaved && categoriesSaved && recordsSaved;
+        }
+
+        static void LoadAllData(
+            int[] userIds,
+            string[] logins,
+            int[] passwordHashes,
+            string[] fullNames,
+            string[] roles,
+            bool[] userActive,
+            ref int userCount,
+            ref int nextUserId,
+            int userCapacity,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            ref int statusDictCount,
+            ref int nextStatusDictId,
+            int statusCapacity,
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            ref int count,
+            ref int nextId,
+            int capacity)
+        {
+            LoadUsers(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, userCapacity);
+            LoadCategories(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, statusCapacity);
+            LoadRecords(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, capacity, statusDictIds, statusDictCount);
+        }
+
+        static bool SaveUsers(
+            int[] userIds,
+            string[] logins,
+            int[] passwordHashes,
+            string[] fullNames,
+            string[] roles,
+            bool[] userActive,
+            int userCount)
+        {
+            string path = PathTo("users.txt");
+            string[] lines = new string[userCount];
+
+            for (int i = 0; i < userCount; i++)
+            {
+                lines[i] = UserToLine(userIds[i], logins[i], passwordHashes[i], fullNames[i], roles[i], userActive[i]);
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено користувачів: {userCount} ({path}).");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти користувачів: {e.Message}");
+                return false;
+            }
+        }
+
+        static void LoadUsers(
+            int[] userIds,
+            string[] logins,
+            int[] passwordHashes,
+            string[] fullNames,
+            string[] roles,
+            bool[] userActive,
+            ref int userCount,
+            ref int nextUserId,
+            int userCapacity)
+        {
+            string path = PathTo("users.txt");
+
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл користувачів не знайдено, починаємо з початкового списку користувачів.");
+                return;
+            }
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл користувачів: {e.Message}");
+                return;
+            }
+
+            userCount = 0;
+            int maxId = 0;
+            int skipped = 0;
+            bool overflow = false;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                if (userCount == userCapacity)
+                {
+                    overflow = true;
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 6)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                bool okId = int.TryParse(parts[0].Trim(), out int id) && id > 0;
+                string login = Normalize(parts[1]);
+                bool okHash = int.TryParse(parts[2].Trim(), out int hash);
+                string fullName = Normalize(parts[3]);
+                string role = Normalize(parts[4]);
+                bool okActive = bool.TryParse(parts[5].Trim(), out bool active);
+
+                bool okRole = (role == "адміністратор" || role == "користувач");
+
+                if (!okId
+                    || login.Length < 3
+                    || login.Contains(" ")
+                    || !okHash
+                    || fullName.Length == 0
+                    || !okRole
+                    || !okActive)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (FindUserIndexById(userIds, userCount, id) != -1
+                    || FindUserIndexByLogin(logins, userCount, login) != -1)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                userIds[userCount] = id;
+                logins[userCount] = login;
+                passwordHashes[userCount] = hash;
+                fullNames[userCount] = fullName;
+                roles[userCount] = role;
+                userActive[userCount] = active;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+
+                userCount++;
+            }
+
+            nextUserId = maxId + 1;
+            Console.WriteLine($"Завантажено користувачів: {userCount}.");
+
+            if (skipped > 0)
+            {
+                Console.WriteLine($"Пропущено пошкоджених рядків у users.txt: {skipped}.");
+            }
+
+            if (overflow)
+            {
+                Console.WriteLine($"Увага: досягнуто максимальної місткості користувачів ({userCapacity}), решту рядків не завантажено.");
+            }
+        }
+
+        static bool SaveCategories(
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            int statusDictCount)
+        {
+            string path = PathTo("categories.txt");
+            string[] lines = new string[statusDictCount];
+
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                lines[i] = CategoryToLine(statusDictIds[i], statusDictNames[i], statusDictActive[i]);
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено статусів довідника: {statusDictCount} ({path}).");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти довідник статусів: {e.Message}");
+                return false;
+            }
+        }
+
+        static void LoadCategories(
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            ref int statusDictCount,
+            ref int nextStatusDictId,
+            int statusCapacity)
+        {
+            string path = PathTo("categories.txt");
+
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл довідника статусів не знайдено, починаємо з порожнього довідника.");
+                return;
+            }
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл довідника статусів: {e.Message}");
+                return;
+            }
+
+            statusDictCount = 0;
+            int maxId = 0;
+            int skipped = 0;
+            bool overflow = false;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                if (statusDictCount == statusCapacity)
+                {
+                    overflow = true;
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 3)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                bool okId = int.TryParse(parts[0].Trim(), out int id) && id > 0;
+                string name = Normalize(parts[1]);
+                bool okActive = bool.TryParse(parts[2].Trim(), out bool active);
+
+                if (!okId || name.Length < 2 || !okActive)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (FindStatusIndexById(statusDictIds, statusDictCount, id) != -1
+                    || FindStatusIndexByName(statusDictNames, statusDictCount, name) != -1)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                statusDictIds[statusDictCount] = id;
+                statusDictNames[statusDictCount] = name;
+                statusDictActive[statusDictCount] = active;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+
+                statusDictCount++;
+            }
+
+            nextStatusDictId = maxId + 1;
+            Console.WriteLine($"Завантажено статусів довідника: {statusDictCount}.");
+
+            if (skipped > 0)
+            {
+                Console.WriteLine($"Пропущено пошкоджених рядків у categories.txt: {skipped}.");
+            }
+
+            if (overflow)
+            {
+                Console.WriteLine($"Увага: досягнуто максимальної місткості довідника ({statusCapacity}), решту рядків не завантажено.");
+            }
         }
 
         static bool SaveRecords(
@@ -284,7 +658,9 @@ namespace dostavka
             int[] statusIds,
             ref int count,
             ref int nextId,
-            int capacity)
+            int capacity,
+            int[] statusDictIds,
+            int statusDictCount)
         {
             string path = PathTo("records.txt");
 
@@ -339,6 +715,7 @@ namespace dostavka
                 string acceptedTime = Normalize(parts[6]);
                 string deliveryTime = Normalize(parts[7]);
                 bool okStatusId = int.TryParse(parts[8].Trim(), out int statusId) && statusId > 0;
+                bool statusExists = okStatusId && FindStatusIndexById(statusDictIds, statusDictCount, statusId) != -1;
 
                 if (!okId
                     || client.Length == 0
@@ -348,7 +725,7 @@ namespace dostavka
                     || courier.Length == 0
                     || !IsValidTimeFormat(acceptedTime)
                     || !IsValidTimeFormat(deliveryTime)
-                    || !okStatusId)
+                    || !statusExists)
                 {
                     skipped++;
                     continue;
@@ -390,6 +767,42 @@ namespace dostavka
             {
                 Console.WriteLine($"Увага: досягнуто максимальної місткості сховища ({capacity}), решту рядків не завантажено.");
             }
+        }
+
+        static int FindUserIndexById(int[] userIds, int userCount, int id)
+        {
+            for (int i = 0; i < userCount; i++)
+            {
+                if (userIds[i] == id)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        static int FindUserIndexByLogin(string[] logins, int userCount, string login)
+        {
+            for (int i = 0; i < userCount; i++)
+            {
+                if (logins[i].ToLower() == login.ToLower())
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        static int FindStatusIndexByName(string[] statusDictNames, int statusDictCount, string name)
+        {
+            for (int i = 0; i < statusDictCount; i++)
+            {
+                if (statusDictNames[i].ToLower() == name.ToLower())
+                {
+                    return i;
+                }
+            }
+            return -1;
         }
 
         static bool IsAdmin(string role)
@@ -490,7 +903,7 @@ namespace dostavka
                 userCount = 1;
                 nextUserId++;
 
-                Console.WriteLine("Створено початкового адміністратора (логін: admin, пароль: admin123).\n");
+                Console.WriteLine("Створено початкового адміністратора (логін: admin, пароль: admin123).");
             }
         }
 
@@ -513,13 +926,10 @@ namespace dostavka
 
             string login = ReadLogin("Логін (3-20 символів, без пробілів): ", 3, 20);
 
-            for (int i = 0; i < userCount; i++)
+            if (FindUserIndexByLogin(logins, userCount, login) != -1)
             {
-                if (logins[i].ToLower() == login.ToLower())
-                {
-                    Console.WriteLine("Помилка: такий логін уже зайнятий.");
-                    return false;
-                }
+                Console.WriteLine("Помилка: такий логін уже зайнятий.");
+                return false;
             }
 
             string password = ReadPassword("Пароль (щонайменше 4 символи): ");
@@ -1344,13 +1754,10 @@ namespace dostavka
 
             string name = ReadNameText("Назва статусу: ", 2, 30);
 
-            for (int i = 0; i < statusDictCount; i++)
+            if (FindStatusIndexByName(statusDictNames, statusDictCount, name) != -1)
             {
-                if (statusDictNames[i].ToLower() == name.ToLower())
-                {
-                    Console.WriteLine("Помилка: такий статус уже є в довіднику.");
-                    return;
-                }
+                Console.WriteLine("Помилка: такий статус уже є в довіднику.");
+                return;
             }
 
             statusDictIds[statusDictCount] = nextStatusDictId;
