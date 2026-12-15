@@ -7,6 +7,8 @@ namespace dostavka
 {
     internal class Program
     {
+        const string Separator = ";";
+
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
@@ -195,7 +197,7 @@ namespace dostavka
                     case "9":
                         if (EnsureAdminRole(currentRole))
                         {
-                            Console.WriteLine("Поки не зроблено.");
+                            ExportCsv(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
                         }
                         Pause();
                         break;
@@ -254,6 +256,81 @@ namespace dostavka
         static string PathTo(string name)
         {
             return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        static string Escape(string value)
+        {
+            if (value == null)
+            {
+                return "";
+            }
+
+            bool needQuotes = value.Contains(Separator)
+                || value.Contains("\"")
+                || value.Contains("\n")
+                || value.Contains("\r");
+
+            if (!needQuotes)
+            {
+                return value;
+            }
+
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        static void ExportCsv(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count)
+        {
+            string path = PathTo("records.csv");
+            string[] lines = new string[count + 1];
+
+            lines[0] = string.Join(
+                Separator,
+                "Номер",
+                "Клієнт",
+                "Адреса",
+                "Склад замовлення",
+                "Сума",
+                "Кур'єр",
+                "Час прийняття",
+                "Час доставки",
+                "Статус");
+
+            for (int i = 0; i < count; i++)
+            {
+                lines[i + 1] = string.Join(
+                    Separator,
+                    ids[i].ToString(),
+                    Escape(clients[i]),
+                    Escape(addresses[i]),
+                    Escape(orderContents[i]),
+                    sums[i].ToString("F2", CultureInfo.InvariantCulture),
+                    Escape(couriers[i]),
+                    Escape(acceptedTimes[i]),
+                    Escape(deliveryTimes[i]),
+                    statusIds[i].ToString());
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                Console.WriteLine($"Вивантажено записів: {count}");
+                Console.WriteLine($"Файл: {path}");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося записати: {e.Message}");
+                Console.WriteLine("Можливо, файл відкритий в Excel.");
+            }
         }
 
         static bool ReadYesNo(string prompt)
@@ -1359,7 +1436,7 @@ namespace dostavka
                 {
                     letterCount++;
                 }
-                else if (!char.IsDigit(c) && c != ' ' && c != ',' && c != '.' && c != '-' && c != '(' && c != ')' && c != '+' && c != '/' && c != '\'' && c != '’' && c != '%')
+                else if (!char.IsDigit(c) && c != ' ' && c != ',' && c != '.' && c != '-' && c != '(' && c != ')' && c != '+' && c != '/' && c != '\'' && c != '’' && c != '%' && c != ';' && c != '"')
                 {
                     return false;
                 }
@@ -1489,7 +1566,7 @@ namespace dostavka
                 string value = ReadText(prompt, minLength, maxLength);
                 if (!LooksLikeOrderContent(value))
                 {
-                    Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без службових символів.");
+                    Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без заборонених символів.");
                     continue;
                 }
 
@@ -1609,7 +1686,7 @@ namespace dostavka
 
                 if (!LooksLikeOrderContent(trimmed))
                 {
-                    Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без службових символів.");
+                    Console.WriteLine("Помилка: склад замовлення має містити щонайменше дві літери без заборонених символів.");
                     continue;
                 }
 
