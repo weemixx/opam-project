@@ -88,6 +88,10 @@ namespace dostavka
                         ShowAbout();
                         Pause();
                         break;
+                    case "14":
+                        RunEncodingExperiment();
+                        Pause();
+                        break;
                     case "0":
                         running = false;
                         Console.WriteLine("До побачення.");
@@ -116,6 +120,7 @@ namespace dostavka
             Console.WriteLine("11 - довідник статусів");
             Console.WriteLine("12 - заповнити тестовими записами");
             Console.WriteLine("13 - довідка про програму");
+            Console.WriteLine("14 - дослід кодів символів та UTF-8");
             Console.WriteLine("0 - вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -125,6 +130,100 @@ namespace dostavka
             Console.WriteLine("\nНатисніть будь-яку клавішу...");
             Console.ReadKey(true);
             Console.Clear();
+        }
+
+        static int PasswordHash(string password)
+        {
+            int hash = 7;
+            for (int i = 0; i < password.Length; i++)
+            {
+                hash = hash * 31 + (int)password[i];
+            }
+            return hash;
+        }
+
+        static string ReadPassword(string prompt)
+        {
+            Console.Write(prompt);
+            string password = "";
+
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(true);
+
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return password;
+                }
+
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (password.Length > 0)
+                    {
+                        password = password.Substring(0, password.Length - 1);
+                        Console.Write("\b \b");
+                    }
+                    continue;
+                }
+
+                if (char.IsControl(key.KeyChar))
+                {
+                    continue;
+                }
+
+                password += key.KeyChar;
+                Console.Write("*");
+            }
+        }
+
+        static void RunEncodingExperiment()
+        {
+            Console.Write("Введіть рядок для дослідження кодів символів: ");
+            string text = Console.ReadLine() ?? "";
+
+            if (text.Length == 0)
+            {
+                Console.WriteLine("Рядок порожній. Немає символів для аналізу.");
+                return;
+            }
+
+            Console.WriteLine();
+            Console.WriteLine($"{"Символ",-12} {"Код Unicode",14} {"Байтів у UTF-8",16}");
+            Console.WriteLine(new string('-', 44));
+
+            int codePointCount = 0;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                string symbolText;
+                int codePoint;
+
+                if (char.IsSurrogatePair(text, i))
+                {
+                    codePoint = char.ConvertToUtf32(text, i);
+                    symbolText = char.ConvertFromUtf32(codePoint);
+                    i++;
+                }
+                else
+                {
+                    codePoint = (int)text[i];
+                    symbolText = text[i].ToString();
+                }
+
+                int utf8Bytes = Encoding.UTF8.GetByteCount(symbolText);
+                string displaySymbol = symbolText == " " ? "[пробіл]" : symbolText;
+
+                Console.WriteLine($"{displaySymbol,-12} {codePoint,14} {utf8Bytes,16}");
+                codePointCount++;
+            }
+
+            int totalBytes = Encoding.UTF8.GetByteCount(text);
+
+            Console.WriteLine(new string('-', 44));
+            Console.WriteLine($"Кількість символів (text.Length): {text.Length}");
+            Console.WriteLine($"Кількість кодових позицій Unicode: {codePointCount}");
+            Console.WriteLine($"Підсумковий розмір у UTF-8 (байтів): {totalBytes}");
         }
 
         static string Normalize(string input)
@@ -980,7 +1079,8 @@ namespace dostavka
         {
             Console.WriteLine("Тема проєкту: Доставка їжі");
             Console.WriteLine("Головна сутність: Замовлення (9 полів)");
-            Console.WriteLine("Довідник: Статус\n");
+            Console.WriteLine("Довідник: Статус");
+            Console.WriteLine("Користувачі: облікові записи з ролями\n");
 
             Console.WriteLine("Поля сутності «Замовлення»:");
             Console.WriteLine("1. номер (int)");
