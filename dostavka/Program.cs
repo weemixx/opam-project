@@ -195,10 +195,11 @@ namespace dostavka
                         Pause();
                         break;
                     case "9":
-                        if (EnsureAdminRole(currentRole))
-                        {
-                            ExportCsv(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
-                        }
+                        CsvMenu(
+                            ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds,
+                            ref count, ref nextId, Capacity,
+                            statusDictIds, statusDictCount,
+                            currentRole, ref hasUnsavedChanges);
                         Pause();
                         break;
                     case "10":
@@ -278,6 +279,134 @@ namespace dostavka
             return "\"" + value.Replace("\"", "\"\"") + "\"";
         }
 
+        static string[] SplitCsvLine(string line, char separator, out bool hasUnclosedQuote)
+        {
+            hasUnclosedQuote = false;
+            string[] buffer = new string[32];
+            int fieldCount = 0;
+            string current = "";
+            bool inQuotes = false;
+
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+
+                if (inQuotes)
+                {
+                    if (c == '"')
+                    {
+                        if (i + 1 < line.Length && line[i + 1] == '"')
+                        {
+                            current += '"';
+                            i++;
+                        }
+                        else
+                        {
+                            inQuotes = false;
+                        }
+                    }
+                    else
+                    {
+                        current += c;
+                    }
+                }
+                else
+                {
+                    if (c == '"' && current.Length == 0)
+                    {
+                        inQuotes = true;
+                    }
+                    else if (c == separator)
+                    {
+                        if (fieldCount < buffer.Length)
+                        {
+                            buffer[fieldCount] = current;
+                        }
+                        fieldCount++;
+                        current = "";
+                    }
+                    else
+                    {
+                        current += c;
+                    }
+                }
+            }
+
+            if (inQuotes)
+            {
+                hasUnclosedQuote = true;
+            }
+
+            if (fieldCount < buffer.Length)
+            {
+                buffer[fieldCount] = current;
+            }
+            fieldCount++;
+
+            int resultLength = fieldCount < buffer.Length ? fieldCount : buffer.Length;
+            string[] result = new string[resultLength];
+            for (int i = 0; i < resultLength; i++)
+            {
+                result[i] = buffer[i];
+            }
+
+            return result;
+        }
+
+        static bool IsValidCsvTime(string value)
+        {
+            return DateTime.TryParseExact(
+                value,
+                "HH:mm",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out _);
+        }
+
+        static void CsvMenu(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            ref int count,
+            ref int nextId,
+            int capacity,
+            int[] statusDictIds,
+            int statusDictCount,
+            string currentRole,
+            ref bool hasUnsavedChanges)
+        {
+            if (!EnsureAdminRole(currentRole))
+            {
+                return;
+            }
+
+            Console.WriteLine("=== Обмін даними у форматі CSV ===");
+            Console.WriteLine("1 - експорт замовлень у CSV");
+            Console.WriteLine("2 - імпорт замовлень із CSV");
+            Console.WriteLine("0 - назад");
+            int action = ReadInt("Ваш вибір (0-2): ", 0, 2);
+            Console.WriteLine();
+
+            if (action == 1)
+            {
+                ExportCsv(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+            }
+            else if (action == 2)
+            {
+                ImportCsv(
+                    ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds,
+                    ref count, ref nextId, capacity,
+                    statusDictIds, statusDictCount,
+                    ref hasUnsavedChanges);
+            }
+        }
+
         static void ExportCsv(
             int[] ids,
             string[] clients,
@@ -330,6 +459,253 @@ namespace dostavka
             {
                 Console.WriteLine($"Не вдалося записати: {e.Message}");
                 Console.WriteLine("Можливо, файл відкритий в Excel.");
+            }
+        }
+
+        static void ImportCsv(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            ref int count,
+            ref int nextId,
+            int capacity,
+            int[] statusDictIds,
+            int statusDictCount,
+            ref bool hasUnsavedChanges)
+        {
+            string path = PathTo("records.csv");
+            string[] lines;
+
+            try
+            {
+                lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine($"Файл не знайдено: {path}");
+                return;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл: {e.Message}");
+                Console.WriteLine("Можливо, файл відкритий в Excel або іншій програмі.");
+                return;
+            }
+
+            if (lines.Length == 0)
+            {
+                Console.WriteLine("Файл порожній.");
+                return;
+            }
+
+            int[] tempIds = new int[capacity];
+            string[] tempClients = new string[capacity];
+            string[] tempAddresses = new string[capacity];
+            string[] tempContents = new string[capacity];
+            double[] tempSums = new double[capacity];
+            string[] tempCouriers = new string[capacity];
+            string[] tempAccepted = new string[capacity];
+            string[] tempDelivered = new string[capacity];
+            int[] tempStatuses = new int[capacity];
+
+            string[] errors = new string[lines.Length];
+            int errorCount = 0;
+            int readCount = 0;
+            int acceptedCount = 0;
+            int maxId = 0;
+            bool headerChecked = false;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                string[] parts = SplitCsvLine(lines[i], Separator[0], out bool hasUnclosedQuote);
+
+                if (!headerChecked)
+                {
+                    headerChecked = true;
+                    if (!hasUnclosedQuote && parts.Length > 0 && !int.TryParse(parts[0].Trim(), out _))
+                    {
+                        continue;
+                    }
+                }
+
+                readCount++;
+                int lineNumber = i + 1;
+
+                if (hasUnclosedQuote)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: незакриті лапки";
+                    errorCount++;
+                    continue;
+                }
+
+                if (parts.Length != 9)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: полів {parts.Length} замість 9";
+                    errorCount++;
+                    continue;
+                }
+
+                string idText = parts[0].Trim();
+                if (!int.TryParse(idText, out int id))
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: «{idText}» не є числом";
+                    errorCount++;
+                    continue;
+                }
+
+                if (id <= 0)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: номер замовлення має бути додатним";
+                    errorCount++;
+                    continue;
+                }
+
+                if (FindIndexById(tempIds, acceptedCount, id) != -1)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: дубльований номер замовлення {id}";
+                    errorCount++;
+                    continue;
+                }
+
+                string client = Normalize(parts[1]);
+                if (client.Length == 0)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: порожнє поле клієнта";
+                    errorCount++;
+                    continue;
+                }
+
+                string address = Normalize(parts[2]);
+                if (address.Length == 0)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: порожня адреса доставки";
+                    errorCount++;
+                    continue;
+                }
+
+                string content = Normalize(parts[3]);
+                if (content.Length == 0)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: порожній склад замовлення";
+                    errorCount++;
+                    continue;
+                }
+
+                string sumText = parts[4].Trim();
+                if (!double.TryParse(sumText, NumberStyles.Float, CultureInfo.InvariantCulture, out double sum))
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: сума «{sumText}» не є числом";
+                    errorCount++;
+                    continue;
+                }
+
+                if (sum <= 0)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: сума має бути більшою за 0";
+                    errorCount++;
+                    continue;
+                }
+
+                string courier = Normalize(parts[5]);
+                if (courier.Length == 0)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: порожнє поле кур'єра";
+                    errorCount++;
+                    continue;
+                }
+
+                string acceptedTime = Normalize(parts[6]);
+                if (!IsValidCsvTime(acceptedTime))
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: час прийняття «{acceptedTime}» не є коректним (ГГ:ХХ)";
+                    errorCount++;
+                    continue;
+                }
+
+                string deliveryTime = Normalize(parts[7]);
+                if (!IsValidCsvTime(deliveryTime))
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: час доставки «{deliveryTime}» не є коректним (ГГ:ХХ)";
+                    errorCount++;
+                    continue;
+                }
+
+                string statusText = parts[8].Trim();
+                if (!int.TryParse(statusText, out int statusId))
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: код статусу «{statusText}» не є числом";
+                    errorCount++;
+                    continue;
+                }
+
+                if (FindStatusIndexById(statusDictIds, statusDictCount, statusId) == -1)
+                {
+                    errors[errorCount] = $"рядок {lineNumber}: статус із кодом {statusId} не знайдено в довіднику";
+                    errorCount++;
+                    continue;
+                }
+
+                if (acceptedCount == capacity)
+                {
+                    break;
+                }
+
+                tempIds[acceptedCount] = id;
+                tempClients[acceptedCount] = client;
+                tempAddresses[acceptedCount] = address;
+                tempContents[acceptedCount] = content;
+                tempSums[acceptedCount] = sum;
+                tempCouriers[acceptedCount] = courier;
+                tempAccepted[acceptedCount] = acceptedTime;
+                tempDelivered[acceptedCount] = deliveryTime;
+                tempStatuses[acceptedCount] = statusId;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+
+                acceptedCount++;
+            }
+
+            if (acceptedCount > 0)
+            {
+                for (int i = 0; i < acceptedCount; i++)
+                {
+                    ids[i] = tempIds[i];
+                    clients[i] = tempClients[i];
+                    addresses[i] = tempAddresses[i];
+                    orderContents[i] = tempContents[i];
+                    sums[i] = tempSums[i];
+                    couriers[i] = tempCouriers[i];
+                    acceptedTimes[i] = tempAccepted[i];
+                    deliveryTimes[i] = tempDelivered[i];
+                    statusIds[i] = tempStatuses[i];
+                }
+
+                count = acceptedCount;
+                nextId = maxId + 1;
+                hasUnsavedChanges = true;
+            }
+
+            Console.WriteLine($"Прочитано рядків: {readCount}");
+            Console.WriteLine($"Прийнято: {acceptedCount}");
+            Console.WriteLine($"Відкинуто: {errorCount}");
+
+            for (int i = 0; i < errorCount; i++)
+            {
+                Console.WriteLine($"  {errors[i]}");
             }
         }
 
@@ -1050,7 +1426,7 @@ namespace dostavka
             {
                 Console.WriteLine("7 - зберегти у файл");
                 Console.WriteLine("8 - завантажити з файлу");
-                Console.WriteLine("9 - експорт у CSV");
+                Console.WriteLine("9 - експорт та імпорт CSV");
             }
 
             Console.WriteLine("10 - підсумки");
