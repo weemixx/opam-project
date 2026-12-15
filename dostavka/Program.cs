@@ -1108,7 +1108,8 @@ namespace dostavka
             Console.WriteLine("1 - за частиною імені клієнта");
             Console.WriteLine("2 - за частиною імені кур'єра");
             Console.WriteLine("3 - за діапазоном суми замовлення (від і до)");
-            int mode = ReadInt("Ваш вибір (1-3): ", 1, 3);
+            Console.WriteLine("4 - за всіма текстовими полями одразу");
+            int mode = ReadInt("Ваш вибір (1-4): ", 1, 4);
             Console.WriteLine();
 
             if (mode == 1)
@@ -1135,11 +1136,23 @@ namespace dostavka
                 bool startsWithOnly = ReadStartsWithMode();
                 SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, couriers, query, startsWithOnly, statusDictIds, statusDictNames, statusDictCount);
             }
-            else
+            else if (mode == 3)
             {
                 double from = ReadDouble("Мінімальна сума замовлення (грн): ", 0.0, 100000.0);
                 double to = ReadDouble("Максимальна сума замовлення (грн): ", 0.0, 100000.0);
                 SearchBySumRange(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, from, to, statusDictIds, statusDictNames, statusDictCount);
+            }
+            else
+            {
+                string query = Normalize(ReadLineSafe("Введіть пошуковий запит: "));
+                if (query.Length == 0)
+                {
+                    Console.WriteLine("Нічого шукати.");
+                    return;
+                }
+
+                bool startsWithOnly = ReadStartsWithMode();
+                SearchAcrossAllTextFields(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, query, startsWithOnly, statusDictIds, statusDictNames, statusDictCount);
             }
         }
 
@@ -1202,6 +1215,84 @@ namespace dostavka
                 Console.WriteLine(new string('-', 123));
                 Console.WriteLine($"Знайдено записів: {found}.");
             }
+        }
+
+        static void SearchAcrossAllTextFields(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count,
+            string query,
+            bool startsWithOnly,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            int statusDictCount)
+        {
+            int found = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                string statusName = GetStatusName(statusDictIds, statusDictNames, statusDictCount, statusIds[i]);
+                string matchedFields = "";
+
+                if (MatchesText(clients[i], query, startsWithOnly))
+                {
+                    matchedFields = AppendMatchedField(matchedFields, "Клієнт");
+                }
+                if (MatchesText(addresses[i], query, startsWithOnly))
+                {
+                    matchedFields = AppendMatchedField(matchedFields, "Адреса");
+                }
+                if (MatchesText(orderContents[i], query, startsWithOnly))
+                {
+                    matchedFields = AppendMatchedField(matchedFields, "Склад замовлення");
+                }
+                if (MatchesText(couriers[i], query, startsWithOnly))
+                {
+                    matchedFields = AppendMatchedField(matchedFields, "Кур'єр");
+                }
+                if (MatchesText(statusName, query, startsWithOnly))
+                {
+                    matchedFields = AppendMatchedField(matchedFields, "Статус");
+                }
+
+                if (matchedFields.Length > 0)
+                {
+                    if (found == 0)
+                    {
+                        Console.WriteLine($"{"№",3} {Fit("Клієнт", 15)} {Fit("Адреса", 16)} {Fit("Склад замовлення", 20)} {"Сума",9} {Fit("Кур'єр", 14)} {Fit("Статус", 12)} {Fit("Збіг у полі", 20)}");
+                        Console.WriteLine(new string('-', 116));
+                    }
+
+                    Console.WriteLine($"{ids[i],3} {Fit(clients[i], 15)} {Fit(addresses[i], 16)} {Fit(orderContents[i], 20)} {sums[i],9:F2} {Fit(couriers[i], 14)} {Fit(statusName, 12)} {Fit(matchedFields, 20)}");
+                    found++;
+                }
+            }
+
+            if (found == 0)
+            {
+                Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
+            }
+            else
+            {
+                Console.WriteLine(new string('-', 116));
+                Console.WriteLine($"Знайдено записів: {found}.");
+            }
+        }
+
+        static string AppendMatchedField(string current, string fieldName)
+        {
+            if (current.Length == 0)
+            {
+                return fieldName;
+            }
+            return current + ", " + fieldName;
         }
 
         static void SearchBySumRange(
