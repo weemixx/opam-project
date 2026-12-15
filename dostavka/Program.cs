@@ -319,6 +319,25 @@ namespace dostavka
             return result;
         }
 
+        static bool TryParseDoubleUniversal(string input, out double value)
+        {
+            value = 0;
+            if (string.IsNullOrEmpty(input)) return false;
+
+            string normalized = input.Trim().Replace(',', '.');
+            if (!double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            {
+                return false;
+            }
+
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         static bool TryParseTime(string value, bool strictTwoDigits, out string formatted)
         {
             formatted = "";
@@ -543,8 +562,8 @@ namespace dostavka
                     else if (client.Length == 0) err = "порожнє поле клієнта";
                     else if (address.Length == 0) err = "порожня адреса доставки";
                     else if (content.Length == 0) err = "порожній склад замовлення";
-                    else if (!double.TryParse(sumText, NumberStyles.Float, CultureInfo.InvariantCulture, out sum)) err = $"сума «{sumText}» не є числом";
-                    else if (sum <= 0) err = "сума має бути більшою за 0";
+                    else if (!TryParseDoubleUniversal(sumText, out sum)) err = $"сума «{sumText}» не є коректним числом";
+                    else if (sum < 0.01 || sum > 100000.0) err = "сума має бути в межах від 0.01 до 100000.00";
                     else if (courier.Length == 0) err = "порожнє поле кур'єра";
                     else if (!TryParseTime(acceptedTime, true, out acceptedTime)) err = $"час прийняття «{Normalize(parts[6])}» не є коректним (ГГ:ХХ)";
                     else if (!TryParseTime(deliveryTime, true, out deliveryTime)) err = $"час доставки «{Normalize(parts[7])}» не є коректним (ГГ:ХХ)";
@@ -908,7 +927,7 @@ namespace dostavka
                 string client = Normalize(parts[1]);
                 string address = Normalize(parts[2]);
                 string content = Normalize(parts[3]);
-                bool okSum = double.TryParse(parts[4].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double sum) && sum > 0;
+                bool okSum = TryParseDoubleUniversal(parts[4].Trim(), out double sum) && sum >= 0.01 && sum <= 100000.0;
                 string courier = Normalize(parts[5]);
                 bool okAccepted = TryParseTime(Normalize(parts[6]), false, out string acceptedTime);
                 bool okDelivery = TryParseTime(Normalize(parts[7]), false, out string deliveryTime);
@@ -1319,9 +1338,9 @@ namespace dostavka
                 string input = Normalize(Console.ReadLine());
                 if (allowEmpty && input.Length == 0) return currentValue;
 
-                if (!double.TryParse(input, out double value))
+                if (!TryParseDoubleUniversal(input, out double value))
                 {
-                    Console.WriteLine("Помилка: введіть дробове або ціле число.");
+                    Console.WriteLine("Помилка: введіть коректне скінченне число.");
                     continue;
                 }
                 if (value < min || value > max)
