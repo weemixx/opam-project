@@ -63,6 +63,9 @@ namespace dostavka
                         Pause();
                         break;
                     case "6":
+                        ShowPivotTable(statusIds, couriers, sums, count, statusDictIds, statusDictNames, statusDictCount);
+                        Pause();
+                        break;
                     case "7":
                     case "8":
                     case "9":
@@ -558,6 +561,194 @@ namespace dostavka
 
             statusDictActive[index] = false;
             Console.WriteLine($"Статус «{statusDictNames[index]}» вимкнено. Старі замовлення збережуть його назву.");
+        }
+
+        static void ShowPivotTable(
+            int[] statusIds,
+            string[] couriers,
+            double[] sums,
+            int count,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            int statusDictCount)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище замовлень порожнє. Немає даних для зведеної таблиці.");
+                return;
+            }
+
+            if (statusDictCount == 0)
+            {
+                Console.WriteLine("Довідник статусів порожній. Немає рядків для зведеної таблиці.");
+                return;
+            }
+
+            Console.WriteLine("Оберіть режим зведеної таблиці:");
+            Console.WriteLine("1 - кількість замовлень");
+            Console.WriteLine("2 - сума замовлень (грн)");
+            int mode = ReadInt("Ваш вибір (1-2): ", 1, 2);
+            bool sumMode = (mode == 2);
+            Console.WriteLine();
+
+            string[] uniqueCouriers = new string[count];
+            int uniqueCourierCount = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                int courierIndex = FindCourierIndex(uniqueCouriers, uniqueCourierCount, couriers[i]);
+                if (courierIndex == -1)
+                {
+                    uniqueCouriers[uniqueCourierCount] = couriers[i];
+                    uniqueCourierCount++;
+                }
+            }
+
+            double[,] grid = BuildPivotGrid(
+                statusIds,
+                couriers,
+                sums,
+                count,
+                statusDictIds,
+                statusDictCount,
+                uniqueCouriers,
+                uniqueCourierCount,
+                sumMode);
+
+            PrintPivotTable(grid, statusDictNames, statusDictCount, uniqueCouriers, uniqueCourierCount, sumMode);
+        }
+
+        static int FindCourierIndex(string[] uniqueCouriers, int uniqueCourierCount, string courier)
+        {
+            for (int i = 0; i < uniqueCourierCount; i++)
+            {
+                if (uniqueCouriers[i] == courier)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        static double[,] BuildPivotGrid(
+            int[] statusIds,
+            string[] couriers,
+            double[] sums,
+            int count,
+            int[] statusDictIds,
+            int statusDictCount,
+            string[] uniqueCouriers,
+            int uniqueCourierCount,
+            bool sumMode)
+        {
+            double[,] grid = new double[statusDictCount, uniqueCourierCount];
+
+            for (int k = 0; k < count; k++)
+            {
+                int row = FindStatusIndexById(statusDictIds, statusDictCount, statusIds[k]);
+                int col = FindCourierIndex(uniqueCouriers, uniqueCourierCount, couriers[k]);
+
+                if (row >= 0 && col >= 0)
+                {
+                    if (sumMode)
+                    {
+                        grid[row, col] += sums[k];
+                    }
+                    else
+                    {
+                        grid[row, col] += 1;
+                    }
+                }
+            }
+
+            return grid;
+        }
+
+        static void PrintPivotTable(
+            double[,] grid,
+            string[] statusDictNames,
+            int statusDictCount,
+            string[] uniqueCouriers,
+            int uniqueCourierCount,
+            bool sumMode)
+        {
+            int rows = grid.GetLength(0);
+            int cols = grid.GetLength(1);
+
+            string title = sumMode ? "=== Зведена таблиця: сума замовлень (грн) ===" : "=== Зведена таблиця: кількість замовлень ===";
+            Console.WriteLine(title);
+
+            int totalWidth = 18 + cols * 16 + 14;
+            Console.Write($"{"Статус",-18}");
+            for (int j = 0; j < cols; j++)
+            {
+                Console.Write($"{uniqueCouriers[j],16}");
+            }
+            Console.WriteLine($"{"Разом",14}");
+            Console.WriteLine(new string('-', totalWidth));
+
+            double[] colTotals = new double[cols];
+            double grandTotal = 0;
+
+            for (int i = 0; i < rows; i++)
+            {
+                double rowTotal = 0;
+                Console.Write($"{statusDictNames[i],-18}");
+
+                for (int j = 0; j < cols; j++)
+                {
+                    double val = grid[i, j];
+                    rowTotal += val;
+                    colTotals[j] += val;
+
+                    if (sumMode)
+                    {
+                        Console.Write($"{val,16:F2}");
+                    }
+                    else
+                    {
+                        Console.Write($"{val,16:F0}");
+                    }
+                }
+
+                grandTotal += rowTotal;
+                if (sumMode)
+                {
+                    Console.WriteLine($"{rowTotal,14:F2}");
+                }
+                else
+                {
+                    Console.WriteLine($"{rowTotal,14:F0}");
+                }
+            }
+
+            Console.WriteLine(new string('-', totalWidth));
+            Console.Write($"{"Разом",-18}");
+
+            double sumOfColTotals = 0;
+            for (int j = 0; j < cols; j++)
+            {
+                sumOfColTotals += colTotals[j];
+                if (sumMode)
+                {
+                    Console.Write($"{colTotals[j],16:F2}");
+                }
+                else
+                {
+                    Console.Write($"{colTotals[j],16:F0}");
+                }
+            }
+
+            if (sumMode)
+            {
+                Console.WriteLine($"{grandTotal,14:F2}");
+                Console.WriteLine($"\nПеревірка підсумків: сума підсумків рядків = {grandTotal:F2} грн, сума підсумків стовпців = {sumOfColTotals:F2} грн (збігаються).");
+            }
+            else
+            {
+                Console.WriteLine($"{grandTotal,14:F0}");
+                Console.WriteLine($"\nПеревірка підсумків: сума підсумків рядків = {grandTotal:F0}, сума підсумків стовпців = {sumOfColTotals:F0} (збігаються).");
+            }
         }
 
         static void ShowAbout()
