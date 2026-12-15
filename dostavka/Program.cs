@@ -57,8 +57,11 @@ namespace dostavka
                     case "7":
                     case "8":
                     case "9":
-                    case "10":
                         Console.WriteLine("Поки не зроблено.");
+                        Pause();
+                        break;
+                    case "10":
+                        ShowSummary(ids, sums, couriers, acceptedTimes, deliveryTimes, count);
                         Pause();
                         break;
                     case "11":
@@ -713,6 +716,155 @@ namespace dostavka
             }
 
             return courierOrders > 0 ? (double)totalMinutes / courierOrders : 0;
+        }
+
+        static void CalculateSummary(
+            int[] ids,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int count,
+            out double totalSum,
+            out double averageSum,
+            out double minSum,
+            out int minId,
+            out double maxSum,
+            out int maxId,
+            out double averageDeliveryMinutes,
+            out string[] uniqueCouriers,
+            out double[] courierAvgMinutes,
+            out int uniqueCourierCount)
+        {
+            if (count <= 0)
+            {
+                totalSum = 0;
+                averageSum = 0;
+                minSum = 0;
+                minId = 0;
+                maxSum = 0;
+                maxId = 0;
+                averageDeliveryMinutes = 0;
+                uniqueCouriers = new string[0];
+                courierAvgMinutes = new double[0];
+                uniqueCourierCount = 0;
+                return;
+            }
+
+            totalSum = 0;
+            minSum = sums[0];
+            minId = ids[0];
+            maxSum = sums[0];
+            maxId = ids[0];
+            int totalDeliveryMinutes = 0;
+
+            uniqueCouriers = new string[count];
+            int[] courierMinutes = new int[count];
+            int[] courierOrderCounts = new int[count];
+            uniqueCourierCount = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                totalSum += sums[i];
+
+                if (sums[i] < minSum)
+                {
+                    minSum = sums[i];
+                    minId = ids[i];
+                }
+
+                if (sums[i] > maxSum)
+                {
+                    maxSum = sums[i];
+                    maxId = ids[i];
+                }
+
+                int duration = ParseTimeToMinutes(deliveryTimes[i]) - ParseTimeToMinutes(acceptedTimes[i]);
+                if (duration < 0)
+                {
+                    duration += 24 * 60;
+                }
+                totalDeliveryMinutes += duration;
+
+                int courierIndex = -1;
+                for (int j = 0; j < uniqueCourierCount; j++)
+                {
+                    if (uniqueCouriers[j] == couriers[i])
+                    {
+                        courierIndex = j;
+                        break;
+                    }
+                }
+
+                if (courierIndex == -1)
+                {
+                    uniqueCouriers[uniqueCourierCount] = couriers[i];
+                    courierMinutes[uniqueCourierCount] = duration;
+                    courierOrderCounts[uniqueCourierCount] = 1;
+                    uniqueCourierCount++;
+                }
+                else
+                {
+                    courierMinutes[courierIndex] += duration;
+                    courierOrderCounts[courierIndex]++;
+                }
+            }
+
+            averageSum = totalSum / count;
+            averageDeliveryMinutes = (double)totalDeliveryMinutes / count;
+            courierAvgMinutes = new double[uniqueCourierCount];
+
+            for (int i = 0; i < uniqueCourierCount; i++)
+            {
+                courierAvgMinutes[i] = (double)courierMinutes[i] / courierOrderCounts[i];
+            }
+        }
+
+        static void ShowSummary(
+            int[] ids,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє. Немає даних для підрахунку підсумків.");
+                return;
+            }
+
+            CalculateSummary(
+                ids,
+                sums,
+                couriers,
+                acceptedTimes,
+                deliveryTimes,
+                count,
+                out double totalSum,
+                out double averageSum,
+                out double minSum,
+                out int minId,
+                out double maxSum,
+                out int maxId,
+                out double averageDeliveryMinutes,
+                out string[] uniqueCouriers,
+                out double[] courierAvgMinutes,
+                out int uniqueCourierCount);
+
+            Console.WriteLine("=== Підсумки за замовленнями ===");
+            Console.WriteLine($"Кількість записів: {count}");
+            Console.WriteLine($"Загальна сума замовлень: {totalSum:F2} грн");
+            Console.WriteLine($"Середня сума замовлення: {averageSum:F2} грн");
+            Console.WriteLine($"Найменше замовлення: №{minId} на суму {minSum:F2} грн");
+            Console.WriteLine($"Найбільше замовлення: №{maxId} на суму {maxSum:F2} грн");
+            Console.WriteLine($"Загальний середній час доставки: {averageDeliveryMinutes:F1} хв");
+            Console.WriteLine("Середній час доставки по кожному кур'єру:");
+
+            for (int i = 0; i < uniqueCourierCount; i++)
+            {
+                Console.WriteLine($"- {uniqueCouriers[i]}: {courierAvgMinutes[i]:F1} хв");
+            }
         }
 
         static void PrintAllOrders(
