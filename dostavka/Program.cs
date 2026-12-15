@@ -42,20 +42,24 @@ namespace dostavka
                         Pause();
                         break;
                     case "3":
+                        SearchOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+                        Pause();
+                        break;
                     case "4":
                     case "5":
                     case "6":
                     case "7":
                     case "8":
                     case "9":
+                    case "10":
                         Console.WriteLine("Поки не зроблено.");
                         Pause();
                         break;
-                    case "10":
+                    case "11":
                         SeedSampleOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
                         Pause();
                         break;
-                    case "11":
+                    case "12":
                         ShowAbout();
                         Pause();
                         break;
@@ -83,8 +87,9 @@ namespace dostavka
             Console.WriteLine("7 - зберегти у файл");
             Console.WriteLine("8 - завантажити з файлу");
             Console.WriteLine("9 - експорт у CSV");
-            Console.WriteLine("10 - заповнити тестовими записами");
-            Console.WriteLine("11 - довідка про програму");
+            Console.WriteLine("10 - підсумки");
+            Console.WriteLine("11 - заповнити тестовими записами");
+            Console.WriteLine("12 - довідка про програму");
             Console.WriteLine("0 - вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -267,6 +272,167 @@ namespace dostavka
             Console.WriteLine($"\nДодано замовлення №{ids[count - 1]}.");
         }
 
+        static int FindIndexById(int[] ids, int count, int id)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (ids[i] == id)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        static void PrintTableHeader()
+        {
+            Console.WriteLine($"{"№",3} {"Клієнт",-16} {"Адреса",-18} {"Склад замовлення",-22} {"Сума",9} {"Кур'єр",-15} {"Прийнято",9} {"Доставл.",9} {"Статус",6}");
+            Console.WriteLine(new string('-', 115));
+        }
+
+        static void PrintOrderRow(
+            int id,
+            string client,
+            string address,
+            string content,
+            double sum,
+            string courier,
+            string acceptedTime,
+            string deliveryTime,
+            int statusId)
+        {
+            Console.WriteLine($"{id,3} {client,-16} {address,-18} {content,-22} {sum,9:F2} {courier,-15} {acceptedTime,9} {deliveryTime,9} {statusId,6}");
+        }
+
+        static void SearchOrders(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє. Шукати нічого.");
+                return;
+            }
+
+            Console.WriteLine("Оберіть спосіб пошуку:");
+            Console.WriteLine("1 - за частиною імені клієнта");
+            Console.WriteLine("2 - за частиною імені кур'єра");
+            Console.WriteLine("3 - за діапазоном суми замовлення (від і до)");
+            int mode = ReadInt("Ваш вибір (1-3): ", 1, 3);
+            Console.WriteLine();
+
+            if (mode == 1)
+            {
+                string query = ReadText("Введіть частину імені клієнта: ", 1);
+                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, clients, query);
+            }
+            else if (mode == 2)
+            {
+                string query = ReadText("Введіть частину імені кур'єра: ", 1);
+                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, couriers, query);
+            }
+            else
+            {
+                double from = ReadDouble("Мінімальна сума замовлення (грн): ", 0.0, 100000.0);
+                double to = ReadDouble("Максимальна сума замовлення (грн): ", 0.0, 100000.0);
+                SearchBySumRange(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, from, to);
+            }
+        }
+
+        static void SearchByTextField(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count,
+            string[] targetField,
+            string query)
+        {
+            int found = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (targetField[i].Contains(query))
+                {
+                    if (found == 0)
+                    {
+                        PrintTableHeader();
+                    }
+                    PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusIds[i]);
+                    found++;
+                }
+            }
+
+            if (found == 0)
+            {
+                Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
+            }
+            else
+            {
+                Console.WriteLine(new string('-', 115));
+                Console.WriteLine($"Знайдено записів: {found}.");
+            }
+        }
+
+        static void SearchBySumRange(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count,
+            double from,
+            double to)
+        {
+            if (from > to)
+            {
+                Console.WriteLine("Помилка: нижня межа діапазону не може бути більшою за верхню.");
+                return;
+            }
+
+            int found = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (sums[i] >= from && sums[i] <= to)
+                {
+                    if (found == 0)
+                    {
+                        PrintTableHeader();
+                    }
+                    PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusIds[i]);
+                    found++;
+                }
+            }
+
+            if (found == 0)
+            {
+                Console.WriteLine($"Замовлень із сумою від {from:F2} до {to:F2} грн не знайдено.");
+            }
+            else
+            {
+                Console.WriteLine(new string('-', 115));
+                Console.WriteLine($"Знайдено записів: {found}.");
+            }
+        }
+
         static int ParseTimeToMinutes(string time)
         {
             string[] parts = time.Split(':');
@@ -341,12 +507,11 @@ namespace dostavka
                 return;
             }
 
-            Console.WriteLine($"{"№",3} {"Клієнт",-16} {"Адреса",-18} {"Склад замовлення",-22} {"Сума",9} {"Кур'єр",-15} {"Прийнято",9} {"Доставл.",9} {"Статус",6}");
-            Console.WriteLine(new string('-', 115));
+            PrintTableHeader();
 
             for (int i = 0; i < count; i++)
             {
-                Console.WriteLine($"{ids[i],3} {clients[i],-16} {addresses[i],-18} {orderContents[i],-22} {sums[i],9:F2} {couriers[i],-15} {acceptedTimes[i],9} {deliveryTimes[i],9} {statusIds[i],6}");
+                PrintOrderRow(ids[i], clients[i], addresses[i], orderContents[i], sums[i], couriers[i], acceptedTimes[i], deliveryTimes[i], statusIds[i]);
             }
 
             Console.WriteLine(new string('-', 115));
