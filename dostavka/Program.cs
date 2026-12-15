@@ -124,11 +124,16 @@ namespace dostavka
 
         static void ShowDeliveryCostTable()
         {
-            double from = 1.0;
-            double to = 5.0;
-            double step = 0.5;
+            double from = ReadDouble("Введіть початкову відстань (км, 0,5 - 50): ", 0.5, 50.0);
+            double to = ReadDouble($"Введіть кінцеву відстань (км, {from:F2} - 100): ", from, 100.0);
+            double step = ReadDouble("Введіть крок зміни відстані (км, 0,1 - 20): ", 0.1, 20.0);
 
-            Console.WriteLine("Таблиця вартості доставки залежно від відстані:\n");
+            PrintDeliveryCostTable(from, to, step);
+        }
+
+        static void PrintDeliveryCostTable(double from, double to, double step)
+        {
+            Console.WriteLine("\nТаблиця вартості доставки залежно від відстані:\n");
             Console.WriteLine($"{"Відстань (км)",15}{"Вартість (грн)",18}");
             Console.WriteLine(new string('-', 33));
 
@@ -144,6 +149,11 @@ namespace dostavka
             int rows = ReadInt("Введіть кількість кур'єрів (1-20): ", 1, 20);
             int cols = ReadInt("Введіть кількість днів (1-14): ", 1, 14);
 
+            PrintCourierWorkloadTable(rows, cols);
+        }
+
+        static void PrintCourierWorkloadTable(int rows, int cols)
+        {
             Console.WriteLine("\nКількість доставлених замовлень:\n");
 
             Console.Write($"{"Кур'єр",-12}");
