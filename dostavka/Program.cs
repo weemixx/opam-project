@@ -45,6 +45,8 @@ namespace dostavka
             int statusDictCount = 0;
             int nextStatusDictId = 1;
 
+            bool hasUnsavedChanges = false;
+
             Console.WriteLine($"Папка файлів даних: {AppContext.BaseDirectory}");
             Console.WriteLine($"Файл користувачів: {PathTo("users.txt")}");
             Console.WriteLine($"Файл довідника статусів: {PathTo("categories.txt")}");
@@ -65,7 +67,7 @@ namespace dostavka
             {
                 if (currentUserIndex < 0)
                 {
-                    ShowAuthMenu();
+                    ShowAuthMenu(hasUnsavedChanges);
                     string authChoice = Normalize(Console.ReadLine());
                     Console.WriteLine();
 
@@ -80,12 +82,26 @@ namespace dostavka
                             Pause();
                             break;
                         case "2":
-                            RegisterUser(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
+                            if (RegisterUser(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity))
+                            {
+                                hasUnsavedChanges = true;
+                            }
                             Pause();
                             break;
                         case "0":
-                            running = false;
-                            Console.WriteLine("До побачення.");
+                            if (ConfirmExit(
+                                ref hasUnsavedChanges,
+                                userIds, logins, passwordHashes, fullNames, roles, userActive, userCount,
+                                statusDictIds, statusDictNames, statusDictActive, statusDictCount,
+                                ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count))
+                            {
+                                running = false;
+                                Console.WriteLine("До побачення.");
+                            }
+                            else
+                            {
+                                Pause();
+                            }
                             break;
                         default:
                             Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
@@ -96,7 +112,7 @@ namespace dostavka
                 }
 
                 string currentRole = roles[currentUserIndex];
-                ShowMenu(logins[currentUserIndex], currentRole);
+                ShowMenu(logins[currentUserIndex], currentRole, hasUnsavedChanges);
                 string choice = Normalize(Console.ReadLine());
                 Console.WriteLine();
 
@@ -107,7 +123,7 @@ namespace dostavka
                         Pause();
                         break;
                     case "2":
-                        AddOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, statusDictCount, currentRole);
+                        AddOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, statusDictCount, currentRole, ref hasUnsavedChanges);
                         Pause();
                         break;
                     case "3":
@@ -115,11 +131,11 @@ namespace dostavka
                         Pause();
                         break;
                     case "4":
-                        EditOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, statusDictIds, statusDictNames, statusDictActive, statusDictCount, currentRole);
+                        EditOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, statusDictIds, statusDictNames, statusDictActive, statusDictCount, currentRole, ref hasUnsavedChanges);
                         Pause();
                         break;
                     case "5":
-                        DeleteOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, currentRole);
+                        DeleteOrder(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, currentRole, ref hasUnsavedChanges);
                         Pause();
                         break;
                     case "6":
@@ -129,32 +145,49 @@ namespace dostavka
                     case "7":
                         if (EnsureAdminRole(currentRole))
                         {
-                            SaveAllData(
+                            if (SaveAllData(
                                 userIds, logins, passwordHashes, fullNames, roles, userActive, userCount,
                                 statusDictIds, statusDictNames, statusDictActive, statusDictCount,
-                                ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+                                ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count))
+                            {
+                                hasUnsavedChanges = false;
+                            }
                         }
                         Pause();
                         break;
                     case "8":
                         if (EnsureAdminRole(currentRole))
                         {
-                            string currentLogin = logins[currentUserIndex];
-                            LoadAllData(
-                                userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
-                                statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity,
-                                ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
-                            EnsureDefaultAdmin(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
-
-                            int reloadedIndex = FindUserIndexByLogin(logins, userCount, currentLogin);
-                            if (reloadedIndex >= 0 && userActive[reloadedIndex])
+                            bool proceedLoad = true;
+                            if (hasUnsavedChanges)
                             {
-                                currentUserIndex = reloadedIndex;
+                                proceedLoad = ReadYesNo("Є незбережені зміни. Завантаження з файлів їх перезапише. Продовжити? (так/ні): ");
+                            }
+
+                            if (proceedLoad)
+                            {
+                                string currentLogin = logins[currentUserIndex];
+                                LoadAllData(
+                                    userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
+                                    statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity,
+                                    ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
+                                EnsureDefaultAdmin(userIds, logins, passwordHashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
+                                hasUnsavedChanges = false;
+
+                                int reloadedIndex = FindUserIndexByLogin(logins, userCount, currentLogin);
+                                if (reloadedIndex >= 0 && userActive[reloadedIndex])
+                                {
+                                    currentUserIndex = reloadedIndex;
+                                }
+                                else
+                                {
+                                    currentUserIndex = -1;
+                                    Console.WriteLine("Поточний обліковий запис відсутній або неактивний у завантажених даних. Потрібен повторний вхід.");
+                                }
                             }
                             else
                             {
-                                currentUserIndex = -1;
-                                Console.WriteLine("Поточний обліковий запис відсутній або неактивний у завантажених даних. Потрібен повторний вхід.");
+                                Console.WriteLine("Завантаження скасовано.");
                             }
                         }
                         Pause();
@@ -171,11 +204,11 @@ namespace dostavka
                         Pause();
                         break;
                     case "11":
-                        ManageStatusesMenu(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity, currentRole);
+                        ManageStatusesMenu(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity, currentRole, ref hasUnsavedChanges);
                         Pause();
                         break;
                     case "12":
-                        SeedSampleOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity, currentRole);
+                        SeedSampleOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity, statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, StatusCapacity, currentRole, ref hasUnsavedChanges);
                         Pause();
                         break;
                     case "13":
@@ -187,7 +220,7 @@ namespace dostavka
                         Pause();
                         break;
                     case "15":
-                        ChangePassword(passwordHashes, currentUserIndex);
+                        ChangePassword(passwordHashes, currentUserIndex, ref hasUnsavedChanges);
                         Pause();
                         break;
                     case "16":
@@ -196,8 +229,19 @@ namespace dostavka
                         Pause();
                         break;
                     case "0":
-                        running = false;
-                        Console.WriteLine("До побачення.");
+                        if (ConfirmExit(
+                            ref hasUnsavedChanges,
+                            userIds, logins, passwordHashes, fullNames, roles, userActive, userCount,
+                            statusDictIds, statusDictNames, statusDictActive, statusDictCount,
+                            ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count))
+                        {
+                            running = false;
+                            Console.WriteLine("До побачення.");
+                        }
+                        else
+                        {
+                            Pause();
+                        }
                         break;
                     default:
                         Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
@@ -210,6 +254,76 @@ namespace dostavka
         static string PathTo(string name)
         {
             return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        static bool ReadYesNo(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string answer = Normalize(Console.ReadLine()).ToLower();
+
+                if (answer == "так")
+                {
+                    return true;
+                }
+
+                if (answer == "ні")
+                {
+                    return false;
+                }
+
+                Console.WriteLine("Помилка: введіть «так» або «ні».");
+            }
+        }
+
+        static bool ConfirmExit(
+            ref bool hasUnsavedChanges,
+            int[] userIds,
+            string[] logins,
+            int[] passwordHashes,
+            string[] fullNames,
+            string[] roles,
+            bool[] userActive,
+            int userCount,
+            int[] statusDictIds,
+            string[] statusDictNames,
+            bool[] statusDictActive,
+            int statusDictCount,
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count)
+        {
+            if (!hasUnsavedChanges)
+            {
+                return true;
+            }
+
+            bool shouldSave = ReadYesNo("Є незбережені зміни. Зберегти дані перед виходом? (так/ні): ");
+            if (!shouldSave)
+            {
+                return true;
+            }
+
+            bool allSaved = SaveAllData(
+                userIds, logins, passwordHashes, fullNames, roles, userActive, userCount,
+                statusDictIds, statusDictNames, statusDictActive, statusDictCount,
+                ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
+
+            if (allSaved)
+            {
+                hasUnsavedChanges = false;
+                return true;
+            }
+
+            return ReadYesNo("Не всі файли вдалося зберегти. Усе одно вийти без збереження? (так/ні): ");
         }
 
         static bool IsValidTimeFormat(string value)
@@ -820,19 +934,24 @@ namespace dostavka
             return true;
         }
 
-        static void ShowAuthMenu()
+        static void ShowAuthMenu(bool hasUnsavedChanges)
         {
             Console.WriteLine("=== Доставка їжі: вхід у систему ===");
+            if (hasUnsavedChanges)
+            {
+                Console.WriteLine("Увага: є незбережені зміни.");
+            }
             Console.WriteLine("1 - увійти");
             Console.WriteLine("2 - зареєструватися");
             Console.WriteLine("0 - вихід");
             Console.Write("Ваш вибір: ");
         }
 
-        static void ShowMenu(string login, string role)
+        static void ShowMenu(string login, string role, bool hasUnsavedChanges)
         {
             Console.WriteLine("=== Доставка їжі ===");
-            Console.WriteLine($"Користувач: {login} ({role})");
+            string unsavedMark = hasUnsavedChanges ? " [є незбережені зміни]" : "";
+            Console.WriteLine($"Користувач: {login} ({role}){unsavedMark}");
             Console.WriteLine("1 - показати всі замовлення");
 
             if (IsAdmin(role))
@@ -979,7 +1098,7 @@ namespace dostavka
             return -1;
         }
 
-        static void ChangePassword(int[] passwordHashes, int currentUserIndex)
+        static void ChangePassword(int[] passwordHashes, int currentUserIndex, ref bool hasUnsavedChanges)
         {
             string currentPassword = ReadPassword("Поточний пароль: ");
             if (PasswordHash(currentPassword) != passwordHashes[currentUserIndex])
@@ -1003,6 +1122,7 @@ namespace dostavka
             }
 
             passwordHashes[currentUserIndex] = PasswordHash(newPassword);
+            hasUnsavedChanges = true;
             Console.WriteLine("Пароль успішно змінено.");
         }
 
@@ -1684,7 +1804,8 @@ namespace dostavka
             ref int statusDictCount,
             ref int nextStatusDictId,
             int statusCapacity,
-            string currentRole)
+            string currentRole,
+            ref bool hasUnsavedChanges)
         {
             if (!EnsureAdminRole(currentRole))
             {
@@ -1705,11 +1826,11 @@ namespace dostavka
             }
             else if (action == 2)
             {
-                AddStatus(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, statusCapacity);
+                AddStatus(statusDictIds, statusDictNames, statusDictActive, ref statusDictCount, ref nextStatusDictId, statusCapacity, ref hasUnsavedChanges);
             }
             else if (action == 3)
             {
-                DisableStatus(statusDictIds, statusDictNames, statusDictActive, statusDictCount);
+                DisableStatus(statusDictIds, statusDictNames, statusDictActive, statusDictCount, ref hasUnsavedChanges);
             }
         }
 
@@ -1744,7 +1865,8 @@ namespace dostavka
             bool[] statusDictActive,
             ref int statusDictCount,
             ref int nextStatusDictId,
-            int statusCapacity)
+            int statusCapacity,
+            ref bool hasUnsavedChanges)
         {
             if (statusDictCount == statusCapacity)
             {
@@ -1766,6 +1888,7 @@ namespace dostavka
 
             statusDictCount++;
             nextStatusDictId++;
+            hasUnsavedChanges = true;
 
             Console.WriteLine($"Додано статус №{statusDictIds[statusDictCount - 1]}: «{name}».");
         }
@@ -1774,7 +1897,8 @@ namespace dostavka
             int[] statusDictIds,
             string[] statusDictNames,
             bool[] statusDictActive,
-            int statusDictCount)
+            int statusDictCount,
+            ref bool hasUnsavedChanges)
         {
             if (statusDictCount == 0)
             {
@@ -1801,6 +1925,7 @@ namespace dostavka
             }
 
             statusDictActive[index] = false;
+            hasUnsavedChanges = true;
             Console.WriteLine($"Статус «{statusDictNames[index]}» вимкнено. Старі замовлення збережуть його назву.");
         }
 
@@ -2030,7 +2155,8 @@ namespace dostavka
             string[] statusDictNames,
             bool[] statusDictActive,
             int statusDictCount,
-            string currentRole)
+            string currentRole,
+            ref bool hasUnsavedChanges)
         {
             if (!EnsureAdminRole(currentRole))
             {
@@ -2070,6 +2196,7 @@ namespace dostavka
 
             count++;
             nextId++;
+            hasUnsavedChanges = true;
 
             Console.WriteLine($"\nДодано замовлення №{ids[count - 1]}.");
         }
@@ -2383,7 +2510,8 @@ namespace dostavka
             string[] statusDictNames,
             bool[] statusDictActive,
             int statusDictCount,
-            string currentRole)
+            string currentRole,
+            ref bool hasUnsavedChanges)
         {
             if (!EnsureAdminRole(currentRole))
             {
@@ -2424,6 +2552,21 @@ namespace dostavka
                 statusDictActive,
                 statusDictCount);
 
+            bool changed = newClient != clients[index]
+                || newAddress != addresses[index]
+                || newContent != orderContents[index]
+                || newSum != sums[index]
+                || newCourier != couriers[index]
+                || newAccepted != acceptedTimes[index]
+                || newDelivered != deliveryTimes[index]
+                || newStatus != statusIds[index];
+
+            if (!changed)
+            {
+                Console.WriteLine("\nЗмін не внесено.");
+                return;
+            }
+
             clients[index] = newClient;
             addresses[index] = newAddress;
             orderContents[index] = newContent;
@@ -2432,6 +2575,7 @@ namespace dostavka
             acceptedTimes[index] = newAccepted;
             deliveryTimes[index] = newDelivered;
             statusIds[index] = newStatus;
+            hasUnsavedChanges = true;
 
             Console.WriteLine($"\nЗамовлення №{ids[index]} успішно оновлено.");
         }
@@ -2447,7 +2591,8 @@ namespace dostavka
             string[] deliveryTimes,
             int[] statusIds,
             ref int count,
-            string currentRole)
+            string currentRole,
+            ref bool hasUnsavedChanges)
         {
             if (!EnsureAdminRole(currentRole))
             {
@@ -2469,10 +2614,8 @@ namespace dostavka
                 return;
             }
 
-            Console.Write($"Справді видалити замовлення №{id} ({clients[index]})? (так/ні): ");
-            string confirm = Normalize(Console.ReadLine()).ToLower();
-
-            if (confirm != "так")
+            bool confirmed = ReadYesNo($"Справді видалити замовлення №{id} ({clients[index]})? (так/ні): ");
+            if (!confirmed)
             {
                 Console.WriteLine("Видалення скасовано.");
                 return;
@@ -2492,6 +2635,7 @@ namespace dostavka
             }
 
             count--;
+            hasUnsavedChanges = true;
             Console.WriteLine($"Замовлення №{id} видалено. Лишилося записів: {count}.");
         }
 
@@ -2775,13 +2919,15 @@ namespace dostavka
             ref int statusDictCount,
             ref int nextStatusDictId,
             int statusCapacity,
-            string currentRole)
+            string currentRole,
+            ref bool hasUnsavedChanges)
         {
             if (!EnsureAdminRole(currentRole))
             {
                 return;
             }
 
+            bool addedStatuses = false;
             if (statusDictCount == 0)
             {
                 string[] defaultStatuses = { "Нове", "Готується", "У дорозі", "Доставлено", "Скасовано" };
@@ -2792,6 +2938,7 @@ namespace dostavka
                     statusDictActive[statusDictCount] = true;
                     statusDictCount++;
                     nextStatusDictId++;
+                    addedStatuses = true;
                 }
             }
 
@@ -2825,6 +2972,11 @@ namespace dostavka
                 count++;
                 nextId++;
                 added++;
+            }
+
+            if (addedStatuses || added > 0)
+            {
+                hasUnsavedChanges = true;
             }
 
             if (added == 0)
