@@ -34,7 +34,7 @@ namespace dostavka
                 switch (choice)
                 {
                     case "1":
-                        Console.WriteLine("Поки не зроблено.");
+                        PrintAllOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count);
                         Pause();
                         break;
                     case "2":
@@ -52,7 +52,7 @@ namespace dostavka
                         Pause();
                         break;
                     case "10":
-                        Console.WriteLine("Поки не зроблено.");
+                        SeedSampleOrders(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, ref count, ref nextId, Capacity);
                         Pause();
                         break;
                     case "11":
@@ -265,6 +265,92 @@ namespace dostavka
             nextId++;
 
             Console.WriteLine($"\nДодано замовлення №{ids[count - 1]}.");
+        }
+
+        static void PrintAllOrders(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Записів поки немає.");
+                return;
+            }
+
+            Console.WriteLine($"{"№",3} {"Клієнт",-16} {"Адреса",-18} {"Склад замовлення",-22} {"Сума",9} {"Кур'єр",-15} {"Прийнято",9} {"Доставл.",9} {"Статус",6}");
+            Console.WriteLine(new string('-', 115));
+
+            for (int i = 0; i < count; i++)
+            {
+                Console.WriteLine($"{ids[i],3} {clients[i],-16} {addresses[i],-18} {orderContents[i],-22} {sums[i],9:F2} {couriers[i],-15} {acceptedTimes[i],9} {deliveryTimes[i],9} {statusIds[i],6}");
+            }
+
+            Console.WriteLine(new string('-', 115));
+            Console.WriteLine($"Записів: {count}.");
+        }
+
+        static void SeedSampleOrders(
+            int[] ids,
+            string[] clients,
+            string[] addresses,
+            string[] orderContents,
+            double[] sums,
+            string[] couriers,
+            string[] acceptedTimes,
+            string[] deliveryTimes,
+            int[] statusIds,
+            ref int count,
+            ref int nextId,
+            int capacity)
+        {
+            string[] sampleClients = { "Ковальчук О.І.", "Мельник Т.В.", "Бондаренко С.М.", "Ткаченко І.П.", "Шевченко М.О.", "Кравчук А.С." };
+            string[] sampleAddresses = { "вул. Корзо, 12", "пл. Петефі, 24", "вул. Минайська, 8", "вул. Митна, 19", "пр. Свободи, 31", "вул. Довженка, 11" };
+            string[] sampleContents = { "Піца Маргарита, кола", "Бургер меню, картопля", "Суші сет Філадельфія", "Борщ, вареники, узвар", "Паста Карбонара, сік", "Шаурма фірмова, айран" };
+            double[] sampleSums = { 340.00, 285.50, 620.00, 245.00, 310.00, 195.00 };
+            string[] sampleCouriers = { "Петренко Іван", "Сидоренко Олег", "Петренко Іван", "Гнатюк Максим", "Сидоренко Олег", "Гнатюк Максим" };
+            string[] sampleAccepted = { "12:10", "12:25", "13:00", "13:15", "14:05", "14:40" };
+            string[] sampleDelivered = { "12:42", "13:05", "13:38", "13:45", "14:55", "15:06" };
+            int[] sampleStatuses = { 4, 4, 4, 3, 4, 3 };
+
+            int added = 0;
+            for (int i = 0; i < sampleClients.Length; i++)
+            {
+                if (count == capacity)
+                {
+                    break;
+                }
+
+                ids[count] = nextId;
+                clients[count] = sampleClients[i];
+                addresses[count] = sampleAddresses[i];
+                orderContents[count] = sampleContents[i];
+                sums[count] = sampleSums[i];
+                couriers[count] = sampleCouriers[i];
+                acceptedTimes[count] = sampleAccepted[i];
+                deliveryTimes[count] = sampleDelivered[i];
+                statusIds[count] = sampleStatuses[i];
+
+                count++;
+                nextId++;
+                added++;
+            }
+
+            if (added == 0)
+            {
+                Console.WriteLine("Сховище вже заповнене.");
+            }
+            else
+            {
+                Console.WriteLine($"Додано {added} тестових записів.");
+            }
         }
     }
 }
