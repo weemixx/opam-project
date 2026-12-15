@@ -235,6 +235,21 @@ namespace dostavka
             return letterCount >= 2;
         }
 
+        static bool MatchesText(string source, string query, bool startsWithOnly)
+        {
+            if (source == null || query == null)
+            {
+                return false;
+            }
+
+            if (startsWithOnly)
+            {
+                return source.StartsWith(query, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return source.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         static int ReadInt(string prompt, int min, int max)
         {
             while (true)
@@ -1104,7 +1119,9 @@ namespace dostavka
                     Console.WriteLine("Нічого шукати.");
                     return;
                 }
-                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, clients, query, statusDictIds, statusDictNames, statusDictCount);
+
+                bool startsWithOnly = ReadStartsWithMode();
+                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, clients, query, startsWithOnly, statusDictIds, statusDictNames, statusDictCount);
             }
             else if (mode == 2)
             {
@@ -1114,7 +1131,9 @@ namespace dostavka
                     Console.WriteLine("Нічого шукати.");
                     return;
                 }
-                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, couriers, query, statusDictIds, statusDictNames, statusDictCount);
+
+                bool startsWithOnly = ReadStartsWithMode();
+                SearchByTextField(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, couriers, query, startsWithOnly, statusDictIds, statusDictNames, statusDictCount);
             }
             else
             {
@@ -1122,6 +1141,16 @@ namespace dostavka
                 double to = ReadDouble("Максимальна сума замовлення (грн): ", 0.0, 100000.0);
                 SearchBySumRange(ids, clients, addresses, orderContents, sums, couriers, acceptedTimes, deliveryTimes, statusIds, count, from, to, statusDictIds, statusDictNames, statusDictCount);
             }
+        }
+
+        static bool ReadStartsWithMode()
+        {
+            Console.WriteLine("Оберіть режим збігу:");
+            Console.WriteLine("1 - будь-де в рядку");
+            Console.WriteLine("2 - тільки з початку значення");
+            int matchMode = ReadInt("Ваш вибір (1-2): ", 1, 2);
+            Console.WriteLine();
+            return matchMode == 2;
         }
 
         static string ReadLineSafe(string prompt)
@@ -1143,6 +1172,7 @@ namespace dostavka
             int count,
             string[] targetField,
             string query,
+            bool startsWithOnly,
             int[] statusDictIds,
             string[] statusDictNames,
             int statusDictCount)
@@ -1151,7 +1181,7 @@ namespace dostavka
 
             for (int i = 0; i < count; i++)
             {
-                if (targetField[i].Contains(query))
+                if (MatchesText(targetField[i], query, startsWithOnly))
                 {
                     if (found == 0)
                     {
