@@ -35,7 +35,7 @@ namespace dostavka
                         Pause();
                         break;
                     case "3":
-                        Console.WriteLine("Поки не зроблено.");
+                        ShowCourierWorkloadTable();
                         Pause();
                         break;
                     case "0":
@@ -92,6 +92,68 @@ namespace dostavka
                 double price = 50.0 + distance * 14.5;
                 Console.WriteLine($"{distance,15:F2}{price,18:F2}");
             }
+        }
+
+        static void ShowCourierWorkloadTable()
+        {
+            Console.Write("Введіть кількість кур'єрів (рядків): ");
+            if (!int.TryParse(Console.ReadLine(), out int rows) || rows <= 0)
+            {
+                Console.WriteLine("Помилка: введіть ціле число більше за нуль.");
+                return;
+            }
+
+            Console.Write("Введіть кількість днів (стовпців): ");
+            if (!int.TryParse(Console.ReadLine(), out int cols) || cols <= 0)
+            {
+                Console.WriteLine("Помилка: введіть ціле число більше за нуль.");
+                return;
+            }
+
+            Console.WriteLine("\nКількість доставлених замовлень:\n");
+
+            Console.Write($"{"Кур'єр",-12}");
+            for (int col = 1; col <= cols; col++)
+            {
+                Console.Write($"{$"День {col}",9}");
+            }
+            Console.WriteLine($"{"Разом",10}");
+
+            int lineWidth = 12 + cols * 9 + 10;
+            Console.WriteLine(new string('-', lineWidth));
+
+            for (int row = 1; row <= rows; row++)
+            {
+                int rowSum = 0;
+                Console.Write($"{$"Кур'єр {row}",-12}");
+
+                for (int col = 1; col <= cols; col++)
+                {
+                    int orders = 4 + (row * 2 + col) % 7;
+                    rowSum += orders;
+                    Console.Write($"{orders,9}");
+                }
+
+                Console.WriteLine($"{rowSum,10}");
+            }
+
+            Console.WriteLine(new string('-', lineWidth));
+
+            Console.Write($"{"Разом",-12}");
+            int grandTotal = 0;
+
+            for (int col = 1; col <= cols; col++)
+            {
+                int colSum = 0;
+                for (int row = 1; row <= rows; row++)
+                {
+                    colSum += 4 + (row * 2 + col) % 7;
+                }
+                grandTotal += colSum;
+                Console.Write($"{colSum,9}");
+            }
+
+            Console.WriteLine($"{grandTotal,10}");
         }
     }
 }
